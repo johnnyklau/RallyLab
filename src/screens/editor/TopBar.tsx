@@ -24,7 +24,14 @@ export default function TopBar({ ui, playName, onBackToLibrary, isEditMode, canU
         zIndex: 2,
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: ui.isMobile ? 'column' : 'row',
+          alignItems: ui.isMobile ? 'flex-start' : 'center',
+          gap: ui.isMobile ? 6 : 10,
+        }}
+      >
         <div
           onClick={onBackToLibrary}
           style={{
@@ -46,7 +53,12 @@ export default function TopBar({ ui, playName, onBackToLibrary, isEditMode, canU
             fontSize: ui.btnFont,
             fontWeight: 600,
             color: 'rgba(255,255,255,0.5)',
-            maxWidth: 200,
+            // Mobile stacks the name below the back button so it never
+            // competes with the mode/recenter cluster in the opposite top
+            // corner, and stays narrow enough to clear the hint text (which
+            // right-aligns into the same vertical band); desktop keeps the
+            // spec'd inline 200px, where there's no such collision.
+            maxWidth: ui.isMobile ? 90 : 200,
             overflow: 'hidden',
             textOverflow: 'ellipsis',
             whiteSpace: 'nowrap',
