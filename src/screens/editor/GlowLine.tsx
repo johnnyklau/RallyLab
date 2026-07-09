@@ -1,0 +1,45 @@
+import * as THREE from 'three';
+import { useMemo } from 'react';
+import { LINE_COLOR } from '../../constants';
+
+interface Props {
+  points: Array<[number, number, number]>;
+  radius?: number;
+  coreOpacity?: number;
+  glowOpacity?: number;
+}
+
+/**
+ * Thin solid core line layered under a matching additive-blended tube —
+ * produces the soft halo used for every court/net line in the reference.
+ */
+export default function GlowLine({ points, radius = 0.045, coreOpacity = 0.95, glowOpacity = 0.22 }: Props) {
+  const group = useMemo(() => {
+    const vecs = points.map((p) => new THREE.Vector3(p[0], p[1], p[2]));
+    const g = new THREE.Group();
+
+    const lineGeo = new THREE.BufferGeometry().setFromPoints(vecs);
+    const core = new THREE.Line(
+      lineGeo,
+      new THREE.LineBasicMaterial({ color: LINE_COLOR, transparent: true, opacity: coreOpacity }),
+    );
+    g.add(core);
+
+    if (vecs.length >= 2) {
+      const curve = new THREE.CatmullRomCurve3(vecs, false, 'catmullrom', 0);
+      const tubeGeo = new THREE.TubeGeometry(curve, Math.max(vecs.length * 4, 8), radius, 6, false);
+      const tubeMat = new THREE.MeshBasicMaterial({
+        color: LINE_COLOR,
+        transparent: true,
+        opacity: glowOpacity,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      g.add(new THREE.Mesh(tubeGeo, tubeMat));
+    }
+
+    return g;
+  }, [points, radius, coreOpacity, glowOpacity]);
+
+  return <primitive object={group} />;
+}

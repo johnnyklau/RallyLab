@@ -1,0 +1,1365 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    body { margin: 0; background: #000; }
+    ::-webkit-scrollbar { display: none; }
+  </style>
+  <script type="importmap">
+    { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+  </script>
+</helmet>
+
+<div style="position:relative; width:100%; height:100vh; overflow:hidden; background:#000; font-family: Helvetica, Arial, sans-serif; -webkit-user-select:none; user-select:none;">
+
+  <sc-if value="{{ isLibrary }}" hint-placeholder-val="{{ true }}">
+    <div style="position:absolute; inset:0; overflow-y:auto; padding:56px 40px 60px;">
+      <div style="max-width:960px; margin:0 auto;">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; flex-wrap:wrap; gap:16px;">
+          <div style="font-size:30px; font-weight:700; color:#fff; letter-spacing:-0.01em;">Play Library</div>
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <input
+              ref="{{ fileInputRef }}"
+              type="file"
+              accept="application/json"
+              onChange="{{ onImportFileChosen }}"
+              style="display:none;"
+            />
+            <div
+              onClick="{{ onTriggerImport }}"
+              style="padding:13px 20px; border-radius:999px; cursor:pointer; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.16); font-size:14px; font-weight:600; color:rgba(255,255,255,0.8);"
+            >
+              Import
+            </div>
+            <div
+              onClick="{{ onExportLibrary }}"
+              style="padding:13px 20px; border-radius:999px; cursor:pointer; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.16); font-size:14px; font-weight:600; color:rgba(255,255,255,0.8);"
+            >
+              Export All
+            </div>
+            <div
+              onClick="{{ onCreatePlay }}"
+              style="padding:13px 24px; border-radius:999px; cursor:pointer; background:rgba(63,200,255,0.16); border:1px solid rgba(63,200,255,0.45); font-size:14px; font-weight:700; color:#3fc8ff;"
+            >
+              + New Play
+            </div>
+          </div>
+        </div>
+
+        <sc-if value="{{ hasImportMessage }}" hint-placeholder-val="{{ false }}">
+          <div style="margin-bottom:20px; padding:12px 16px; border-radius:10px; background:rgba(63,200,255,0.1); border:1px solid rgba(63,200,255,0.3); font-size:13px; color:#3fc8ff;">
+            {{ importMessage }}
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ hasNoPlays }}" hint-placeholder-val="{{ false }}">
+          <div style="padding:60px 20px; text-align:center; color:rgba(255,255,255,0.4); font-size:15px;">
+            No plays yet — create one to get started.
+          </div>
+        </sc-if>
+
+        <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:18px;">
+          <sc-for list="{{ plays }}" as="play" hint-placeholder-count="1">
+            <div
+              onClick="{{ play.onOpen }}"
+              style="background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.12); border-radius:16px; padding:20px; display:flex; flex-direction:column; gap:10px; cursor:pointer; position:relative;"
+            >
+              <div
+                onClick="{{ play.onDelete }}"
+                style="position:absolute; top:12px; right:12px; width:26px; height:26px; border-radius:50%; display:flex; align-items:center; justify-content:center; cursor:pointer; background:rgba(255,255,255,0.08); font-size:13px; color:rgba(255,255,255,0.55);"
+              >&#10005;</div>
+              <input
+                defaultValue="{{ play.name }}"
+                onBlur="{{ play.onNameCommit }}"
+                onClick="{{ play.stopClick }}"
+                style="background:transparent; border:none; outline:none; font-size:17px; font-weight:700; color:#fff; width:82%; padding:0; font-family:inherit;"
+              />
+              <div style="font-size:12px; color:rgba(255,255,255,0.4);">{{ play.meta }}</div>
+              <div style="font-size:11px; color:rgba(255,255,255,0.28);">{{ play.updatedLabel }}</div>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ isEditor }}" hint-placeholder-val="{{ false }}">
+    <div ref="{{ mountRef }}" style="position:absolute; inset:0;"></div>
+
+    <div style="position:absolute; top:{{ ui.safeTop }}; left:{{ ui.safeLeft }}; display:flex; flex-direction:column; gap:10px; z-index:2;">
+      <div style="display:flex; align-items:center; gap:10px;">
+        <div
+          onClick="{{ onBackToLibrary }}"
+          style="padding:{{ ui.btnPadV }}px {{ ui.btnPadH }}px; border-radius:999px; cursor:pointer; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.16); font-size:{{ ui.btnFont }}px; font-weight:600; color:rgba(255,255,255,0.8); white-space:nowrap;"
+        >
+          &#8592; Library
+        </div>
+        <div style="font-size:{{ ui.btnFont }}px; font-weight:600; color:rgba(255,255,255,0.5); max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+          {{ currentPlayName }}
+        </div>
+      </div>
+      <sc-if value="{{ isEditMode }}" hint-placeholder-val="{{ false }}">
+        <div style="display:flex; gap:8px;">
+          <div
+            onClick="{{ onUndo }}"
+            style="width:{{ ui.iconSize }}px; height:{{ ui.iconSize }}px; border-radius:50%; display:flex; align-items:center; justify-content:center; cursor:pointer; background:{{ undoBg }}; border:1px solid rgba(255,255,255,0.16); font-size:{{ ui.iconFont }}px; color:{{ undoColor }};"
+          >&#8634;</div>
+          <div
+            onClick="{{ onRedo }}"
+            style="width:{{ ui.iconSize }}px; height:{{ ui.iconSize }}px; border-radius:50%; display:flex; align-items:center; justify-content:center; cursor:pointer; background:{{ redoBg }}; border:1px solid rgba(255,255,255,0.16); font-size:{{ ui.iconFont }}px; color:{{ redoColor }};"
+          >&#8635;</div>
+        </div>
+      </sc-if>
+    </div>
+
+    <div style="position:absolute; top:{{ ui.safeTop }}; right:{{ ui.safeRight }}; display:flex; gap:10px; z-index:2;">
+      <div
+        onClick="{{ onToggleMode }}"
+        style="padding:{{ ui.btnPadV }}px {{ ui.btnPadH }}px; border-radius:999px; cursor:pointer; background:{{ modeBg }}; border:1px solid {{ modeBorder }}; font-size:{{ ui.btnFont }}px; font-weight:700; letter-spacing:0.04em; color:{{ modeTextColor }};"
+      >
+        {{ modeLabel }}
+      </div>
+      <div
+        onClick="{{ onRecenter }}"
+        style="padding:{{ ui.btnPadV }}px {{ ui.btnPadH }}px; border-radius:999px; cursor:pointer; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.16); font-size:{{ ui.btnFont }}px; font-weight:600; color:rgba(255,255,255,0.75); white-space:nowrap;"
+      >
+        Recenter
+      </div>
+    </div>
+
+    <sc-if value="{{ isEditMode }}" hint-placeholder-val="{{ false }}">
+      <div style="{{ panelStyle }}">
+
+        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+          <div
+            onClick="{{ onToggleAddMenu }}"
+            style="padding:{{ ui.btnPadV }}px {{ ui.btnPadH }}px; border-radius:999px; cursor:pointer; background:{{ addMenuBg }}; border:1px solid rgba(255,255,255,0.2); font-size:{{ ui.btnFont }}px; font-weight:700; color:#fff;"
+          >
+            {{ addMenuLabel }}
+          </div>
+          <div
+            onClick="{{ onToggleLinkMode }}"
+            style="padding:{{ ui.btnPadV }}px {{ ui.btnPadH }}px; border-radius:999px; cursor:{{ linkBtnCursor }}; opacity:{{ linkBtnOpacity }}; background:{{ linkBtnBg }}; border:1px solid rgba(255,255,255,0.2); font-size:{{ ui.btnFont }}px; font-weight:700; color:#fff;"
+          >
+            {{ linkBtnLabel }}
+          </div>
+          <div
+            onClick="{{ onToggleLinksMenu }}"
+            style="padding:{{ ui.btnPadV }}px {{ ui.btnPadH }}px; border-radius:999px; cursor:pointer; background:{{ linksMenuBg }}; border:1px solid rgba(255,255,255,0.2); font-size:{{ ui.btnFont }}px; font-weight:700; color:#fff;"
+          >
+            {{ linksMenuLabel }}
+          </div>
+        </div>
+
+        <sc-if value="{{ addMenuOpen }}" hint-placeholder-val="{{ false }}">
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <sc-for list="{{ addRoleOptions }}" as="opt" hint-placeholder-count="6">
+              <div
+                onClick="{{ opt.onAdd }}"
+                style="display:flex; align-items:center; gap:8px; padding:10px 14px; border-radius:999px; cursor:{{ opt.cursor }}; opacity:{{ opt.opacity }}; pointer-events:{{ opt.pe }}; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.16);"
+              >
+                <div style="width:{{ ui.chipDot }}px; height:{{ ui.chipDot }}px; border-radius:50%; background:{{ opt.color }};"></div>
+                <div style="font-size:{{ ui.chipFont }}px; font-weight:600; color:rgba(255,255,255,0.85);">{{ opt.label }} ({{ opt.count }}/{{ opt.cap }})</div>
+              </div>
+            </sc-for>
+          </div>
+        </sc-if>
+
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <div style="font-size:{{ ui.sectionFont }}px; letter-spacing:0.14em; text-transform:uppercase; color:rgba(255,255,255,0.45); font-weight:600;">On Court</div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <sc-for list="{{ pointChips }}" as="p" hint-placeholder-count="0">
+              <div style="display:flex; align-items:center; gap:8px; padding:8px 8px 8px 12px; border-radius:999px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.16);">
+                <div style="width:{{ ui.chipDot }}px; height:{{ ui.chipDot }}px; border-radius:50%; background:{{ p.color }};"></div>
+                <div style="font-size:{{ ui.chipFont }}px; color:rgba(255,255,255,0.8); font-weight:600;">{{ p.label }}</div>
+                <div
+                  onClick="{{ p.onRemove }}"
+                  style="width:{{ ui.chipDeleteSize }}px; height:{{ ui.chipDeleteSize }}px; border-radius:50%; display:flex; align-items:center; justify-content:center; cursor:pointer; background:rgba(255,255,255,0.1); font-size:{{ ui.smallFont }}px; color:rgba(255,255,255,0.7);"
+                >&#10005;</div>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+
+        <sc-if value="{{ linksMenuOpen }}" hint-placeholder-val="{{ false }}">
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+              <sc-for list="{{ linkRows }}" as="lk" hint-placeholder-count="0">
+                <div style="display:flex; flex-direction:column; gap:{{ ui.sliderRowGap }}px; padding:10px 12px; border-radius:12px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); grid-column:{{ lk.gridColumn }};">
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; cursor:pointer;" onClick="{{ lk.onToggleExpand }}">
+                    <div style="display:flex; align-items:center; gap:8px;">
+                      <div style="font-size:{{ ui.smallFont }}px; color:rgba(255,255,255,0.4);">{{ lk.chevron }}</div>
+                      <div style="font-size:{{ ui.chipFont }}px; color:rgba(255,255,255,0.8); font-weight:600;">{{ lk.label }}</div>
+                    </div>
+                    <div
+                      onClick="{{ lk.onRemove }}"
+                      style="width:{{ ui.chipDeleteSize }}px; height:{{ ui.chipDeleteSize }}px; border-radius:50%; display:flex; align-items:center; justify-content:center; cursor:pointer; background:rgba(255,255,255,0.1); font-size:{{ ui.smallFont }}px; color:rgba(255,255,255,0.7);"
+                    >&#10005;</div>
+                  </div>
+                  <sc-if value="{{ lk.expanded }}" hint-placeholder-val="{{ false }}">
+                    <div style="display:flex; flex-direction:column; gap:6px;">
+                      <div style="display:flex; justify-content:flex-end;">
+                        <div
+                          onClick="{{ lk.onToggleStraight }}"
+                          style="padding:5px 11px; border-radius:999px; cursor:pointer; font-size:{{ ui.smallFont }}px; font-weight:600; background:{{ lk.straightBg }}; border:1px solid {{ lk.straightBorder }}; color:{{ lk.straightTextColor }};"
+                        >
+                          Straight
+                        </div>
+                      </div>
+                      <input
+                        type="range"
+                        min="0"
+                        max="3"
+                        step="0.05"
+                        value="{{ lk.height }}"
+                        disabled="{{ lk.sliderDisabled }}"
+                        onMouseDown="{{ lk.onStart }}"
+                        onTouchStart="{{ lk.onStart }}"
+                        onInput="{{ lk.onInput }}"
+                        onChange="{{ lk.onCommit }}"
+                        style="width:100%; accent-color:{{ lk.color }}; opacity:{{ lk.sliderOpacity }};"
+                      />
+                    </div>
+                  </sc-if>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+        </sc-if>
+      </div>
+    </sc-if>
+
+    <div style="position:absolute; top:{{ hintTop }}; right:{{ ui.safeRight }}; font-size:{{ ui.hintFont }}px; color:rgba(255,255,255,0.32); pointer-events:none; max-width:260px; text-align:right;">
+      {{ hintText }}
+    </div>
+  </sc-if>
+
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{
+  &quot;netDensity&quot;: {
+    &quot;editor&quot;: &quot;enum&quot;,
+    &quot;default&quot;: &quot;Standard&quot;,
+    &quot;options&quot;: [&quot;Fine&quot;, &quot;Standard&quot;, &quot;Wide&quot;],
+    &quot;tsType&quot;: &quot;string&quot;,
+    &quot;section&quot;: &quot;Look&quot;
+  },
+  &quot;cameraView&quot;: {
+    &quot;editor&quot;: &quot;enum&quot;,
+    &quot;default&quot;: &quot;Net Cam&quot;,
+    &quot;options&quot;: [&quot;Net Cam&quot;, &quot;Broadcast&quot;, &quot;Baseline Low&quot;],
+    &quot;tsType&quot;: &quot;string&quot;,
+    &quot;section&quot;: &quot;Camera&quot;
+  }
+}">
+const ROLE_DEFS = {
+  server: { label: 'Server', color: '#c792ff', cap: 1, fixedY: 1.6 },
+  passer: { label: 'Passer', color: '#2ce8a8', cap: 5, fixedY: 1.1 },
+  setter: { label: 'Setter', color: '#ffb347', cap: 1, fixedY: 2.2 },
+  hitter: { label: 'Hitter', color: '#ff5f7e', cap: 5, fixedY: 2.9 },
+  hittingPoint: { label: 'Hitting Point', color: '#e8e8e8', cap: 8, fixedY: 0.05 },
+};
+const BLOCKER_DEF = { label: 'Blocker', color: '#3fc8ff', cap: 3 };
+const ADD_ORDER = ['blocker', 'server', 'passer', 'setter', 'hitter', 'hittingPoint'];
+
+function clampNum(v, min, max) { return Math.max(min, Math.min(max, v)); }
+function cloneJson(v) { return JSON.parse(JSON.stringify(v)); }
+
+class Component extends DCLogic {
+  state = {
+    appMode: 'library',
+    currentPlayId: null,
+    library: [],
+    mode: 'view',
+    canUndo: false,
+    canRedo: false,
+    tick: 0,
+    addMenuOpen: false,
+    linksMenuOpen: false,
+    expandedLinkId: null,
+    linking: { active: false, firstId: null },
+    viewportW: typeof window !== 'undefined' ? window.innerWidth : 1200,
+    importMessage: null,
+  };
+
+  fileInputRef = (el) => { this._fileInputEl = el; };
+  onTriggerImport = () => { if (this._fileInputEl) this._fileInputEl.click(); };
+
+  componentDidMount() {
+    this.loadLibrary();
+    this._onResize = () => this.setState({ viewportW: window.innerWidth });
+    window.addEventListener('resize', this._onResize);
+  }
+
+  componentWillUnmountBase() {
+    if (this._onResize) window.removeEventListener('resize', this._onResize);
+  }
+
+  loadLibrary() {
+    let raw = null;
+    try { raw = localStorage.getItem('vbPlayLibraryV1'); } catch (e) {}
+    if (!raw) {
+      const example = this.makeExamplePlay();
+      this._libraryStore = { [example.id]: example };
+      this.persistLibrary();
+    } else {
+      try { this._libraryStore = JSON.parse(raw); } catch (e) { this._libraryStore = {}; }
+    }
+    this.refreshLibraryState();
+  }
+
+  persistLibrary() {
+    try { localStorage.setItem('vbPlayLibraryV1', JSON.stringify(this._libraryStore)); } catch (e) {}
+  }
+
+  refreshLibraryState() {
+    const list = Object.values(this._libraryStore || {}).sort((a, b) => b.updatedAt - a.updatedAt);
+    this.setState({ library: list });
+  }
+
+  makeExamplePlay() {
+    const now = Date.now();
+    return {
+      id: 'play_example',
+      name: 'Example: Pass \u2192 Set \u2192 Hit',
+      updatedAt: now,
+      data: {
+        points: [
+          { id: 'p1', role: 'passer', x: -6, y: 1.1, z: 0 },
+          { id: 'p2', role: 'setter', x: -1.2, y: 2.2, z: 1.3 },
+          { id: 'p3', role: 'hitter', x: -1.4, y: 2.9, z: -2.0 },
+          { id: 'p4', role: 'hittingPoint', x: 5.5, y: 0.05, z: -0.6 },
+        ],
+        blockers: [],
+        links: [
+          { id: 'l1', aId: 'p1', bId: 'p2', arcHeight: 1.0, straight: false },
+          { id: 'l2', aId: 'p2', bId: 'p3', arcHeight: 0.7, straight: false },
+          { id: 'l3', aId: 'p3', bId: 'p4', arcHeight: 0.35, straight: false },
+        ],
+      },
+    };
+  }
+
+  onCreatePlay = () => {
+    const id = 'play_' + Date.now();
+    const entry = { id, name: 'Untitled Play', updatedAt: Date.now(), data: { points: [], blockers: [], links: [] } };
+    this._libraryStore = this._libraryStore || {};
+    this._libraryStore[id] = entry;
+    this.persistLibrary();
+    this.refreshLibraryState();
+    this.openPlay(id);
+  };
+
+  onDeletePlay = (id) => {
+    if (this._libraryStore) delete this._libraryStore[id];
+    this.persistLibrary();
+    this.refreshLibraryState();
+  };
+
+  onExportLibrary = () => {
+    const data = JSON.stringify(this._libraryStore || {}, null, 2);
+    const blob = new Blob([data], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const stamp = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = 'volleyball-plays-' + stamp + '.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  onImportFileChosen = (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      let incoming;
+      try { incoming = JSON.parse(reader.result); } catch (err) {
+        this.setState({ importMessage: 'Import failed: not valid JSON.' });
+        return;
+      }
+      if (!incoming || typeof incoming !== 'object') {
+        this.setState({ importMessage: 'Import failed: unrecognized file.' });
+        return;
+      }
+      this._libraryStore = this._libraryStore || {};
+      let added = 0, updated = 0;
+      Object.keys(incoming).forEach((id) => {
+        const entry = incoming[id];
+        if (!entry || !entry.data) return;
+        if (this._libraryStore[id]) updated++; else added++;
+        this._libraryStore[id] = entry;
+      });
+      this.persistLibrary();
+      this.refreshLibraryState();
+      this.setState({ importMessage: 'Imported ' + added + ' new, updated ' + updated + '.' });
+    };
+    reader.readAsText(file);
+  };
+
+  onRenamePlay = (id, name) => {
+    if (this._libraryStore && this._libraryStore[id]) {
+      this._libraryStore[id].name = name || 'Untitled Play';
+      this.persistLibrary();
+      this.refreshLibraryState();
+    }
+  };
+
+  openPlay = (id) => {
+    const entry = this._libraryStore && this._libraryStore[id];
+    if (!entry) return;
+    this._points = cloneJson(entry.data.points || []);
+    this._blockers = cloneJson(entry.data.blockers || []);
+    this._links = cloneJson(entry.data.links || []);
+    this._history = [];
+    this._future = [];
+    if (this._cleanup) { this._cleanup(); }
+    this._mounted = false;
+    this.setState({
+      appMode: 'editor',
+      currentPlayId: id,
+      mode: 'view',
+      canUndo: false,
+      canRedo: false,
+      addMenuOpen: false,
+      linking: { active: false, firstId: null },
+      tick: this.state.tick + 1,
+    });
+  };
+
+  saveCurrentPlay() {
+    const id = this.state.currentPlayId;
+    if (!id || !this._libraryStore || !this._libraryStore[id]) return;
+    this._libraryStore[id].data = {
+      points: cloneJson(this._points || []),
+      blockers: cloneJson(this._blockers || []),
+      links: cloneJson(this._links || []),
+    };
+    this._libraryStore[id].updatedAt = Date.now();
+    this.persistLibrary();
+  }
+
+  onBackToLibrary = () => {
+    this.saveCurrentPlay();
+    if (this._cleanup) { this._cleanup(); }
+    this._mounted = false;
+    this.refreshLibraryState();
+    this.setState({ appMode: 'library' });
+  };
+
+  mountRef = (el) => {
+    if (el && !this._mounted) {
+      this._mounted = true;
+      this.container = el;
+      this.initThree();
+    }
+  };
+
+  componentDidUpdate(prevProps) {
+    const propsChanged = ['netDensity', 'cameraView'].some(
+      (k) => JSON.stringify(prevProps[k]) !== JSON.stringify(this.props[k])
+    );
+    if (propsChanged && this.state.appMode === 'editor') {
+      if (this._cleanup) this._cleanup();
+      this._mounted = false;
+      this.initThree();
+      this._mounted = true;
+      return;
+    }
+    if (this._applyMode) this._applyMode(this.state.mode);
+  }
+
+  snapshot() {
+    return {
+      points: cloneJson(this._points || []),
+      blockers: cloneJson(this._blockers || []),
+      links: cloneJson(this._links || []),
+    };
+  }
+
+  applySnapshot(s) {
+    this._points = cloneJson(s.points || []);
+    this._blockers = cloneJson(s.blockers || []);
+    this._links = cloneJson(s.links || []);
+    if (this._syncPoints) this._syncPoints();
+    if (this._syncBlockers) this._syncBlockers();
+    if (this._syncLinks) this._syncLinks();
+    if (this._render) this._render();
+  }
+
+  commitChange(startSnapshot) {
+    this._history.push(startSnapshot);
+    this._future = [];
+    this.saveCurrentPlay();
+    this.setState({ canUndo: true, canRedo: false, tick: this.state.tick + 1 });
+  }
+
+  onUndo = () => {
+    if (!this._history || !this._history.length) return;
+    this._future.push(this.snapshot());
+    const prev = this._history.pop();
+    this.applySnapshot(prev);
+    this.saveCurrentPlay();
+    this.setState({ canUndo: this._history.length > 0, canRedo: true, tick: this.state.tick + 1 });
+  };
+
+  onRedo = () => {
+    if (!this._future || !this._future.length) return;
+    this._history.push(this.snapshot());
+    const next = this._future.pop();
+    this.applySnapshot(next);
+    this.saveCurrentPlay();
+    this.setState({ canUndo: true, canRedo: this._future.length > 0, tick: this.state.tick + 1 });
+  };
+
+  onToggleMode = () => {
+    this.setState((s) => ({ mode: s.mode === 'view' ? 'edit' : 'view' }));
+  };
+
+  onRecenter = () => {
+    if (this._recenter) this._recenter();
+  };
+
+  onToggleAddMenu = () => {
+    this.setState((s) => ({ addMenuOpen: !s.addMenuOpen, linking: { active: false, firstId: null } }));
+  };
+
+  onToggleLinksMenu = () => {
+    this.setState((s) => ({ linksMenuOpen: !s.linksMenuOpen, expandedLinkId: null }));
+  };
+
+  onToggleLinkExpanded = (id) => {
+    this.setState((s) => ({ expandedLinkId: s.expandedLinkId === id ? null : id }));
+  };
+
+  onToggleLinkMode = () => {
+    if (this.state.linking.active) {
+      this.setState({ linking: { active: false, firstId: null } });
+      if (this._syncPoints) this._syncPoints();
+      return;
+    }
+    if ((this._points || []).length < 2) return;
+    this.setState({ linking: { active: true, firstId: null }, addMenuOpen: false });
+  };
+
+  handleLinkTap = (id) => {
+    const first = this.state.linking.firstId;
+    if (!first) {
+      this.setState({ linking: { active: true, firstId: id } });
+      if (this._syncPoints) this._syncPoints();
+      return;
+    }
+    if (first === id) {
+      this.setState({ linking: { active: true, firstId: null } });
+      if (this._syncPoints) this._syncPoints();
+      return;
+    }
+    const startSnapshot = this.snapshot();
+    const exists = (this._links || []).some((l) => (l.aId === first && l.bId === id) || (l.aId === id && l.bId === first));
+    if (!exists) {
+      this._links = this._links || [];
+      this._links.push({ id: 'lk' + Date.now() + Math.floor(Math.random() * 1000), aId: first, bId: id, arcHeight: 1.0, straight: false });
+    }
+    if (this._syncLinks) this._syncLinks();
+    if (this._syncPoints) this._syncPoints();
+    if (this._render) this._render();
+    this.commitChange(startSnapshot);
+    this.setState({ linking: { active: false, firstId: null } });
+  };
+
+  defaultSpawn(role, count) {
+    const hw = this._hw, hd = this._hd;
+    const y = ROLE_DEFS[role].fixedY;
+    const offset = count * 1.0;
+    switch (role) {
+      case 'server': return { x: hw + 0.8, y, z: clampNum(offset - 1.0, -hd, hd) };
+      case 'passer': return { x: -6, y, z: clampNum(offset, -hd, hd) };
+      case 'setter': return { x: -1.2, y, z: 1.3 };
+      case 'hitter': return { x: -1.4, y, z: clampNum(-2.0 + offset, -hd, hd) };
+      case 'hittingPoint': return { x: 5.5, y, z: clampNum(-0.6 + offset, -hd, hd) };
+      default: return { x: 0, y, z: 0 };
+    }
+  }
+
+  onAddPoint = (role) => {
+    this._points = this._points || [];
+    const count = this._points.filter((p) => p.role === role).length;
+    if (count >= ROLE_DEFS[role].cap) return;
+    const startSnapshot = this.snapshot();
+    const id = 'pt' + Date.now() + Math.floor(Math.random() * 1000);
+    const spawn = this.defaultSpawn(role, count);
+    this._points.push({ id, role, x: spawn.x, y: spawn.y, z: spawn.z });
+    if (this._syncPoints) this._syncPoints();
+    if (this._render) this._render();
+    this.commitChange(startSnapshot);
+    this.setState({ addMenuOpen: false });
+  };
+
+  onDeletePoint = (id) => {
+    const startSnapshot = this.snapshot();
+    this._points = (this._points || []).filter((p) => p.id !== id);
+    this._links = (this._links || []).filter((l) => l.aId !== id && l.bId !== id);
+    if (this._syncPoints) this._syncPoints();
+    if (this._syncLinks) this._syncLinks();
+    if (this._render) this._render();
+    this.commitChange(startSnapshot);
+  };
+
+  onAddBlocker = () => {
+    this._blockers = this._blockers || [];
+    if (this._blockers.length >= BLOCKER_DEF.cap) return;
+    const startSnapshot = this.snapshot();
+    const id = 'bl' + Date.now() + Math.floor(Math.random() * 1000);
+    const idx = this._blockers.length;
+    this._blockers.push({ id, y: 2.3, z: (idx - 1) * 1.3 });
+    if (this._syncBlockers) this._syncBlockers();
+    if (this._render) this._render();
+    this.commitChange(startSnapshot);
+    this.setState({ addMenuOpen: false });
+  };
+
+  onRemoveBlocker = (id) => {
+    const startSnapshot = this.snapshot();
+    this._blockers = (this._blockers || []).filter((b) => b.id !== id);
+    if (this._syncBlockers) this._syncBlockers();
+    if (this._render) this._render();
+    this.commitChange(startSnapshot);
+  };
+
+  onDeleteLink = (id) => {
+    const startSnapshot = this.snapshot();
+    this._links = (this._links || []).filter((l) => l.id !== id);
+    if (this._syncLinks) this._syncLinks();
+    if (this._render) this._render();
+    this.commitChange(startSnapshot);
+  };
+
+  makeLinkHandlers(id) {
+    return {
+      onStart: () => { this._sliderStartSnapshot = this.snapshot(); },
+      onInput: (e) => {
+        const val = parseFloat(e.target.value);
+        const link = (this._links || []).find((l) => l.id === id);
+        if (link) {
+          link.arcHeight = val;
+          if (this._syncLinks) this._syncLinks();
+          if (this._render) this._render();
+          this.setState({ tick: this.state.tick + 1 });
+        }
+      },
+      onCommit: () => {
+        if (this._sliderStartSnapshot) this.commitChange(this._sliderStartSnapshot);
+        this._sliderStartSnapshot = null;
+      },
+      onToggleStraight: () => {
+        const startSnapshot = this.snapshot();
+        const link = (this._links || []).find((l) => l.id === id);
+        if (link) {
+          link.straight = !link.straight;
+          if (this._syncLinks) this._syncLinks();
+          if (this._render) this._render();
+        }
+        this.commitChange(startSnapshot);
+      },
+    };
+  }
+
+  async initThree() {
+    const THREE = await import('three');
+    const { OrbitControls } = await import('https://unpkg.com/three@0.160.0/examples/jsm/controls/OrbitControls.js');
+
+    const container = this.container;
+    const width = container.clientWidth;
+    const height = container.clientHeight;
+
+    const lineColor = '#ffffff';
+    const netDensity = this.props.netDensity ?? 'Standard';
+    const cameraView = this.props.cameraView ?? 'Net Cam';
+
+    this._points = this._points || [];
+    this._blockers = this._blockers || [];
+    this._links = this._links || [];
+    this._history = this._history || [];
+    this._future = this._future || [];
+
+    // ---------- Scene / Camera / Renderer ----------
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x000000);
+    scene.fog = new THREE.Fog(0x000000, 14, 34);
+
+    const camera = new THREE.PerspectiveCamera(50, width / height, 0.1, 200);
+    const presets = {
+      'Net Cam': { pos: [-1.6, 2.0, 7.5], target: [1.5, 1.7, -1] },
+      'Broadcast': { pos: [-12, 8.5, 14], target: [0, 1, 0] },
+      'Baseline Low': { pos: [-9.5, 1.1, 6.5], target: [4.5, 1.2, -2] },
+    };
+    const preset = presets[cameraView] || presets['Net Cam'];
+    camera.position.set(...preset.pos);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(width, height);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.domElement.style.touchAction = 'none';
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(...preset.target);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.minDistance = 1.5;
+    controls.maxDistance = 34;
+    controls.maxPolarAngle = Math.PI - 0.04;
+    controls.minPolarAngle = 0.03;
+    controls.enabled = this.state.mode === 'view';
+    controls.update();
+
+    // ---------- Court (glowing wireframe, no fill) ----------
+    const COURT_L = 18;
+    const COURT_W = 9;
+    const hw = COURT_L / 2, hd = COURT_W / 2;
+    const NET_MARGIN = 1.0;
+    this._hw = hw; this._hd = hd; this._netMargin = NET_MARGIN;
+
+    function glowLine(points, opts = {}) {
+      const group = new THREE.Group();
+      const geo = new THREE.BufferGeometry().setFromPoints(points);
+      const core = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: lineColor, transparent: true, opacity: opts.coreOpacity ?? 0.95 }));
+      group.add(core);
+      const curve = new THREE.CatmullRomCurve3(points, false, 'catmullrom', 0.0);
+      if (points.length >= 2) {
+        const tubeGeo = new THREE.TubeGeometry(curve, Math.max(points.length * 4, 8), opts.radius ?? 0.045, 6, false);
+        const tubeMat = new THREE.MeshBasicMaterial({ color: lineColor, transparent: true, opacity: opts.glowOpacity ?? 0.22, blending: THREE.AdditiveBlending, depthWrite: false });
+        const tube = new THREE.Mesh(tubeGeo, tubeMat);
+        group.add(tube);
+      }
+      return group;
+    }
+
+    const courtGroup = new THREE.Group();
+    courtGroup.add(glowLine([
+      new THREE.Vector3(-hw, 0.01, -hd), new THREE.Vector3(hw, 0.01, -hd),
+      new THREE.Vector3(hw, 0.01, hd), new THREE.Vector3(-hw, 0.01, hd),
+      new THREE.Vector3(-hw, 0.01, -hd),
+    ], { radius: 0.05 }));
+    courtGroup.add(glowLine([new THREE.Vector3(0, 0.01, -hd), new THREE.Vector3(0, 0.01, hd)], { radius: 0.04 }));
+    [-3, 3].forEach((x) => {
+      courtGroup.add(glowLine([new THREE.Vector3(x, 0.01, -hd), new THREE.Vector3(x, 0.01, hd)], { radius: 0.035, glowOpacity: 0.16 }));
+    });
+    scene.add(courtGroup);
+
+    // ---------- Net ----------
+    const NET_TOP = 2.43;
+    const NET_BOTTOM = 1.0;
+    const NET_HALF_W = COURT_W / 2 + 1.0;
+    const netGroup = new THREE.Group();
+
+    [-NET_HALF_W - 0.05, NET_HALF_W + 0.05].forEach((z) => {
+      const postGeo = new THREE.CylinderGeometry(0.05, 0.05, NET_TOP + 0.35, 12);
+      const postMat = new THREE.MeshBasicMaterial({ color: lineColor, transparent: true, opacity: 0.85 });
+      const post = new THREE.Mesh(postGeo, postMat);
+      post.position.set(0, (NET_TOP + 0.35) / 2, z);
+      netGroup.add(post);
+      const glowGeo = new THREE.CylinderGeometry(0.11, 0.11, NET_TOP + 0.35, 12);
+      const glowMat = new THREE.MeshBasicMaterial({ color: lineColor, transparent: true, opacity: 0.15, blending: THREE.AdditiveBlending, depthWrite: false });
+      const glow = new THREE.Mesh(glowGeo, glowMat);
+      glow.position.copy(post.position);
+      netGroup.add(glow);
+    });
+
+    const densityMap = { 'Fine': { cols: 60, rows: 20 }, 'Standard': { cols: 40, rows: 14 }, 'Wide': { cols: 22, rows: 8 } };
+    const { cols, rows } = densityMap[netDensity] || densityMap['Standard'];
+    const netW = NET_HALF_W * 2;
+    const netH = NET_TOP - NET_BOTTOM;
+    const cellW = netW / cols, cellH = netH / rows;
+    const linePositions = [];
+    for (let dir = 0; dir < 2; dir++) {
+      for (let r = 0; r < rows; r++) {
+        const y = NET_BOTTOM + r * cellH;
+        for (let c = -1; c <= cols; c++) {
+          const z1 = -NET_HALF_W + c * cellW;
+          const z2 = z1 + cellW;
+          if (dir === 0) linePositions.push(0, y, z1, 0, y + cellH, z2);
+          else linePositions.push(0, y + cellH, z1, 0, y, z2);
+        }
+      }
+    }
+    const netGeo = new THREE.BufferGeometry();
+    netGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePositions, 3));
+    const netMat = new THREE.LineBasicMaterial({ color: lineColor, transparent: true, opacity: 0.5 });
+    netGroup.add(new THREE.LineSegments(netGeo, netMat));
+
+    const tapeGeo = new THREE.BoxGeometry(0.07, 0.1, netW);
+    const tapeMat = new THREE.MeshBasicMaterial({ color: lineColor, transparent: true, opacity: 0.95 });
+    const tape = new THREE.Mesh(tapeGeo, tapeMat);
+    tape.position.set(0, NET_TOP, 0);
+    netGroup.add(tape);
+    const tapeGlow = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, netW), new THREE.MeshBasicMaterial({ color: lineColor, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false }));
+    tapeGlow.position.copy(tape.position);
+    netGroup.add(tapeGlow);
+
+    [-NET_HALF_W, NET_HALF_W].forEach((z) => {
+      const side = new THREE.Mesh(new THREE.BoxGeometry(0.06, netH, 0.1), tapeMat);
+      side.position.set(0, (NET_TOP + NET_BOTTOM) / 2, z);
+      netGroup.add(side);
+    });
+
+    scene.add(netGroup);
+
+    // ---------- Glow orb (stage points) ----------
+    function makeGlowSprite(hexColor, w, h, alpha = 1) {
+      const cvs = document.createElement('canvas');
+      cvs.width = 256; cvs.height = 256;
+      const ctx = cvs.getContext('2d');
+      const grd = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+      const c = new THREE.Color(hexColor);
+      const rgb = `${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)}`;
+      grd.addColorStop(0, `rgba(${rgb},${0.85 * alpha})`);
+      grd.addColorStop(0.4, `rgba(${rgb},${0.35 * alpha})`);
+      grd.addColorStop(1, `rgba(${rgb},0)`);
+      ctx.fillStyle = grd;
+      ctx.fillRect(0, 0, 256, 256);
+      const tex = new THREE.CanvasTexture(cvs);
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      sprite.scale.set(w, h, 1);
+      return sprite;
+    }
+
+    function makeGlowOrb(hexColor) {
+      const group = new THREE.Group();
+      const core = new THREE.Mesh(
+        new THREE.SphereGeometry(0.17, 24, 24),
+        new THREE.MeshBasicMaterial({ color: hexColor, fog: false })
+      );
+      group.add(core);
+      const sprite = makeGlowSprite(hexColor, 1.5, 1.5, 1);
+      sprite.material.fog = false;
+      group.add(sprite);
+      group.userData.core = core;
+      return group;
+    }
+
+    // ---------- Points (Server / Passer / Setter / Hitter / Hitting Point) ----------
+    function getPointBounds(role) {
+      if (role === 'server') return { fixedX: hw + 0.8, zMin: -hd, zMax: hd };
+      if (role === 'hittingPoint') return { xMin: -hw, xMax: hw, zMin: -hd, zMax: hd };
+      return { xMin: -hw, xMax: -NET_MARGIN, zMin: -hd, zMax: hd };
+    }
+    this._getPointBounds = getPointBounds;
+
+    const pointGroups = {};
+    const pointHitMeshes = [];
+    const findPoint = (id) => (this._points || []).find((p) => p.id === id);
+
+    const syncPoints = () => {
+      const list = this._points || [];
+      const activeIds = new Set(list.map((p) => p.id));
+      Object.keys(pointGroups).forEach((id) => {
+        if (!activeIds.has(id)) {
+          scene.remove(pointGroups[id]);
+          delete pointGroups[id];
+          const hi = pointHitMeshes.findIndex((h) => h.id === id);
+          if (hi >= 0) { scene.remove(pointHitMeshes[hi].mesh); pointHitMeshes.splice(hi, 1); }
+        }
+      });
+      list.forEach((p) => {
+        if (!pointGroups[p.id]) {
+          const orb = makeGlowOrb(ROLE_DEFS[p.role].color);
+          scene.add(orb);
+          pointGroups[p.id] = orb;
+          const hitMesh = new THREE.Mesh(
+            new THREE.SphereGeometry(0.45, 12, 12),
+            new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+          );
+          scene.add(hitMesh);
+          pointHitMeshes.push({ id: p.id, mesh: hitMesh });
+        }
+        pointGroups[p.id].position.set(p.x, p.y, p.z);
+        const hm = pointHitMeshes.find((h) => h.id === p.id);
+        if (hm) hm.mesh.position.set(p.x, p.y, p.z);
+        const isPending = this.state.linking.active && this.state.linking.firstId === p.id;
+        pointGroups[p.id].scale.setScalar(isPending ? 1.35 : 1);
+      });
+    };
+    this._syncPoints = syncPoints;
+
+    // ---------- Ball path (links) ----------
+    class ParabolaCurve extends THREE.Curve {
+      constructor(p1, p2, arcH) {
+        super();
+        this.p1 = p1; this.p2 = p2; this.arcH = arcH;
+      }
+      getPoint(t, target = new THREE.Vector3()) {
+        const x = this.p1.x + (this.p2.x - this.p1.x) * t;
+        const z = this.p1.z + (this.p2.z - this.p1.z) * t;
+        const y = this.p1.y + (this.p2.y - this.p1.y) * t + this.arcH * 4 * t * (1 - t);
+        return target.set(x, y, z);
+      }
+    }
+    function buildLinkCurve(p1, p2, arcH, straight) {
+      return new ParabolaCurve(
+        new THREE.Vector3(p1.x, p1.y, p1.z),
+        new THREE.Vector3(p2.x, p2.y, p2.z),
+        straight ? 0 : arcH
+      );
+    }
+
+    const linkMeshes = {};
+    const syncLinks = () => {
+      const list = this._links || [];
+      const activeIds = new Set(list.map((l) => l.id));
+      Object.keys(linkMeshes).forEach((id) => {
+        if (!activeIds.has(id)) {
+          scene.remove(linkMeshes[id]);
+          linkMeshes[id].geometry.dispose();
+          delete linkMeshes[id];
+        }
+      });
+      list.forEach((link) => {
+        const a = findPoint(link.aId), b = findPoint(link.bId);
+        if (!a || !b) return;
+        const curve = buildLinkCurve(a, b, link.arcHeight, link.straight);
+        const newGeo = new THREE.TubeGeometry(curve, 60, 0.025, 8, false);
+        if (!linkMeshes[link.id]) {
+          const color = ROLE_DEFS[b.role] ? ROLE_DEFS[b.role].color : '#ffffff';
+          const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
+          linkMeshes[link.id] = new THREE.Mesh(newGeo, mat);
+          scene.add(linkMeshes[link.id]);
+        } else {
+          linkMeshes[link.id].geometry.dispose();
+          linkMeshes[link.id].geometry = newGeo;
+        }
+      });
+    };
+    this._syncLinks = syncLinks;
+
+    const repositionPoint = (id) => {
+      const p = findPoint(id);
+      if (!p) return;
+      if (pointGroups[id]) pointGroups[id].position.set(p.x, p.y, p.z);
+      const hm = pointHitMeshes.find((h) => h.id === id);
+      if (hm) hm.mesh.position.set(p.x, p.y, p.z);
+      syncLinks();
+    };
+
+    syncPoints();
+    syncLinks();
+
+    // ---------- Blockers ----------
+    const BLOCKER_X = 0.22;
+    const BLOCKER_Y_FIXED = 2.3;
+    const BLOCKER_Z_MIN = -hd, BLOCKER_Z_MAX = hd;
+    const blockerGroups = {};
+    const blockerHitMeshes = [];
+    const blockerCapsuleGeo = new THREE.CapsuleGeometry(0.3, 0.95, 4, 12);
+    const blockerHandGeo = new THREE.CapsuleGeometry(0.09, 0.42, 4, 8);
+    const BLOCKER_COLOR = '#3fc8ff';
+
+    function makeBlocker() {
+      const group = new THREE.Group();
+      const fill = new THREE.Mesh(
+        blockerCapsuleGeo,
+        new THREE.MeshBasicMaterial({ color: BLOCKER_COLOR, transparent: true, opacity: 0.92, depthWrite: false, fog: false })
+      );
+      fill.scale.set(0.24, 1, 1);
+      group.add(fill);
+
+      const handMat = new THREE.MeshBasicMaterial({ color: BLOCKER_COLOR, transparent: true, opacity: 0.92, depthWrite: false, fog: false });
+      const bodyTop = 0.3 + 0.95 / 2;
+      [-1, 1].forEach((side) => {
+        const hand = new THREE.Mesh(blockerHandGeo, handMat);
+        hand.scale.set(0.35, 1, 1);
+        hand.position.set(-0.1, bodyTop + 0.32, side * 0.2);
+        hand.rotation.z = 0.22;
+        group.add(hand);
+      });
+
+      const glowTop = makeGlowSprite(BLOCKER_COLOR, 1.5, 1.7, 0.5);
+      glowTop.position.set(0, bodyTop + 0.25, 0);
+      glowTop.material.fog = false;
+      group.add(glowTop);
+      const glowMid = makeGlowSprite(BLOCKER_COLOR, 1.5, 1.9, 0.5);
+      glowMid.material.fog = false;
+      group.add(glowMid);
+      const glowBottom = makeGlowSprite(BLOCKER_COLOR, 1.3, 1.3, 0.5);
+      glowBottom.position.set(0, -0.62, 0);
+      glowBottom.material.fog = false;
+      group.add(glowBottom);
+
+      return group;
+    }
+
+    const syncBlockers = () => {
+      const list = this._blockers || [];
+      const activeIds = new Set(list.map((b) => b.id));
+      Object.keys(blockerGroups).forEach((id) => {
+        if (!activeIds.has(id)) {
+          scene.remove(blockerGroups[id]);
+          delete blockerGroups[id];
+          const hi = blockerHitMeshes.findIndex((h) => h.id === id);
+          if (hi >= 0) { scene.remove(blockerHitMeshes[hi].mesh); blockerHitMeshes.splice(hi, 1); }
+        }
+      });
+      list.forEach((b) => {
+        if (!blockerGroups[b.id]) {
+          const group = makeBlocker();
+          scene.add(group);
+          blockerGroups[b.id] = group;
+          const hitMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(0.6, 1.9, 1.0),
+            new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+          );
+          scene.add(hitMesh);
+          blockerHitMeshes.push({ id: b.id, mesh: hitMesh });
+        }
+        blockerGroups[b.id].position.set(BLOCKER_X, BLOCKER_Y_FIXED, b.z);
+        const hm = blockerHitMeshes.find((h) => h.id === b.id);
+        if (hm) hm.mesh.position.set(BLOCKER_X, BLOCKER_Y_FIXED, b.z);
+      });
+    };
+    this._syncBlockers = syncBlockers;
+    syncBlockers();
+
+    // ---------- Render ----------
+    const render = () => renderer.render(scene, camera);
+    this._render = render;
+    const onControlsChange = () => render();
+    controls.addEventListener('change', onControlsChange);
+    render();
+
+    // ---------- Recenter ----------
+    this._recenter = () => {
+      camera.position.set(...preset.pos);
+      controls.target.set(...preset.target);
+      controls.update();
+      render();
+    };
+
+    // ---------- Mode toggle ----------
+    this._applyMode = (mode) => {
+      controls.enabled = mode === 'view';
+      renderer.domElement.style.cursor = mode === 'edit' ? 'pointer' : 'grab';
+    };
+    this._applyMode(this.state.mode);
+
+    // ---------- Drag / link-tap interactions ----------
+    const raycaster = new THREE.Raycaster();
+    raycaster.params.Sprite = { threshold: 0 };
+    const ndc = new THREE.Vector2();
+    const dragPlane = new THREE.Plane();
+    const planeHit = new THREE.Vector3();
+    let dragType = null;
+    let dragId = null;
+
+    const setNdc = (e) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    };
+
+    const onPointerDown = (e) => {
+      if (this.state.mode !== 'edit') return;
+      setNdc(e);
+      raycaster.setFromCamera(ndc, camera);
+
+      if (this.state.linking.active) {
+        const intersects = raycaster.intersectObjects(pointHitMeshes.map((h) => h.mesh));
+        if (intersects.length) {
+          const hit = pointHitMeshes.find((h) => h.mesh === intersects[0].object);
+          this.handleLinkTap(hit.id);
+          e.preventDefault();
+        }
+        return;
+      }
+
+      const ptHit = raycaster.intersectObjects(pointHitMeshes.map((h) => h.mesh));
+      if (ptHit.length) {
+        const hit = pointHitMeshes.find((h) => h.mesh === ptHit[0].object);
+        const p = findPoint(hit.id);
+        const bounds = getPointBounds(p.role);
+        dragType = 'point'; dragId = hit.id;
+        this._dragStartSnapshot = this.snapshot();
+        if (bounds.fixedX != null) dragPlane.set(new THREE.Vector3(1, 0, 0), -bounds.fixedX);
+        else dragPlane.set(new THREE.Vector3(0, 1, 0), -p.y);
+        try { renderer.domElement.setPointerCapture(e.pointerId); } catch (err) {}
+        e.preventDefault();
+        return;
+      }
+
+      const blkHit = raycaster.intersectObjects(blockerHitMeshes.map((h) => h.mesh));
+      if (blkHit.length) {
+        const hit = blockerHitMeshes.find((h) => h.mesh === blkHit[0].object);
+        dragType = 'blocker'; dragId = hit.id;
+        this._dragStartSnapshot = this.snapshot();
+        dragPlane.set(new THREE.Vector3(1, 0, 0), -BLOCKER_X);
+        try { renderer.domElement.setPointerCapture(e.pointerId); } catch (err) {}
+        e.preventDefault();
+      }
+    };
+
+    const onPointerMove = (e) => {
+      if (!dragType) return;
+      setNdc(e);
+      raycaster.setFromCamera(ndc, camera);
+      const got = raycaster.ray.intersectPlane(dragPlane, planeHit);
+      if (!got) return;
+      if (dragType === 'point') {
+        const p = findPoint(dragId);
+        if (!p) return;
+        const bounds = getPointBounds(p.role);
+        if (bounds.fixedX != null) {
+          p.z = clampNum(planeHit.z, bounds.zMin, bounds.zMax);
+        } else {
+          p.x = clampNum(planeHit.x, bounds.xMin, bounds.xMax);
+          p.z = clampNum(planeHit.z, bounds.zMin, bounds.zMax);
+        }
+        repositionPoint(dragId);
+        render();
+      } else if (dragType === 'blocker') {
+        const blocker = (this._blockers || []).find((b) => b.id === dragId);
+        if (blocker) {
+          blocker.z = clampNum(planeHit.z, BLOCKER_Z_MIN, BLOCKER_Z_MAX);
+          syncBlockers();
+          render();
+        }
+      }
+      e.preventDefault();
+    };
+
+    const onPointerUp = () => {
+      if (!dragType) return;
+      dragType = null; dragId = null;
+      if (this._dragStartSnapshot) this.commitChange(this._dragStartSnapshot);
+      this._dragStartSnapshot = null;
+    };
+
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    renderer.domElement.addEventListener('pointermove', onPointerMove);
+    renderer.domElement.addEventListener('pointerup', onPointerUp);
+    renderer.domElement.addEventListener('pointercancel', onPointerUp);
+
+    // ---------- Resize ----------
+    const onResize = () => {
+      const w = container.clientWidth, h = container.clientHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      render();
+    };
+    this._ro = new ResizeObserver(onResize);
+    this._ro.observe(container);
+
+    this._cleanup = () => {
+      this._ro.disconnect();
+      controls.removeEventListener('change', onControlsChange);
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('pointermove', onPointerMove);
+      renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      renderer.domElement.removeEventListener('pointercancel', onPointerUp);
+      controls.dispose();
+      renderer.dispose();
+      if (renderer.domElement && renderer.domElement.parentNode) {
+        renderer.domElement.parentNode.removeChild(renderer.domElement);
+      }
+      this._render = null;
+      this._syncPoints = null;
+      this._syncBlockers = null;
+      this._syncLinks = null;
+      this._recenter = null;
+      this._applyMode = null;
+    };
+  }
+
+  componentWillUnmount() {
+    if (this._cleanup) this._cleanup();
+    this.componentWillUnmountBase();
+  }
+
+  renderVals() {
+    const appMode = this.state.appMode;
+    const isMobile = this.state.viewportW < 820;
+    const ui = {
+      isMobile,
+      iconSize: isMobile ? 46 : 36,
+      iconFont: isMobile ? 19 : 15,
+      chipDeleteSize: isMobile ? 30 : 20,
+      chipFont: isMobile ? 14 : 12,
+      chipDot: isMobile ? 10 : 8,
+      labelFont: isMobile ? 15 : 13,
+      smallFont: isMobile ? 13 : 11,
+      hintFont: isMobile ? 13 : 12,
+      btnPadV: isMobile ? 14 : 9,
+      btnPadH: isMobile ? 20 : 16,
+      btnFont: isMobile ? 15 : 13,
+      sectionFont: isMobile ? 12 : 11,
+      sliderRowGap: isMobile ? 10 : 6,
+      safeTop: isMobile ? 'max(20px, env(safe-area-inset-top))' : '20px',
+      safeLeft: isMobile ? 'max(20px, env(safe-area-inset-left))' : '20px',
+      safeRight: isMobile ? 'max(20px, env(safe-area-inset-right))' : '20px',
+      safeBottom: isMobile ? 'max(20px, env(safe-area-inset-bottom))' : '20px',
+    };
+
+    const panelStyle = isMobile
+      ? 'position:absolute; bottom:0; left:0; right:0; max-height:58vh; overflow-y:auto; padding:20px 20px calc(20px + ' + ui.safeBottom + ') 20px; padding-left:' + ui.safeLeft + '; padding-right:' + ui.safeRight + '; background:linear-gradient(0deg, rgba(0,0,0,0.9), rgba(0,0,0,0.15) 88%, rgba(0,0,0,0)); display:flex; flex-direction:column; gap:16px; box-sizing:border-box;'
+      : 'position:absolute; top:0; right:0; bottom:0; width:360px; overflow-y:auto; padding:100px 24px 24px; background:linear-gradient(270deg, rgba(0,0,0,0.88), rgba(0,0,0,0.35) 80%, rgba(0,0,0,0.1)); display:flex; flex-direction:column; gap:18px; box-sizing:border-box;';
+    const isEdit = this.state.mode === 'edit';
+    const linking = this.state.linking;
+
+    const library = this.state.library || [];
+    const plays = library.map((entry) => {
+      const d = entry.data || { points: [], blockers: [], links: [] };
+      const pieceCount = (d.points || []).length + (d.blockers || []).length;
+      const linkCount = (d.links || []).length;
+      const date = new Date(entry.updatedAt);
+      return {
+        id: entry.id,
+        name: entry.name,
+        meta: pieceCount + (pieceCount === 1 ? ' piece' : ' pieces') + ' \u00b7 ' + linkCount + (linkCount === 1 ? ' link' : ' links'),
+        updatedLabel: 'Edited ' + date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        onOpen: () => this.openPlay(entry.id),
+        onDelete: (e) => { e.stopPropagation(); this.onDeletePlay(entry.id); },
+        onNameCommit: (e) => this.onRenamePlay(entry.id, e.target.value),
+        stopClick: (e) => e.stopPropagation(),
+      };
+    });
+
+    const currentEntry = this.state.currentPlayId && this._libraryStore ? this._libraryStore[this.state.currentPlayId] : null;
+
+    const points = this._points || [];
+    const blockers = this._blockers || [];
+    const addRoleOptions = ADD_ORDER.map((key) => {
+      const def = key === 'blocker' ? BLOCKER_DEF : ROLE_DEFS[key];
+      const count = key === 'blocker' ? blockers.length : points.filter((p) => p.role === key).length;
+      const atCap = count >= def.cap;
+      return {
+        key,
+        label: def.label,
+        color: def.color,
+        count, cap: def.cap,
+        opacity: atCap ? 0.35 : 1,
+        pe: atCap ? 'none' : 'auto',
+        cursor: atCap ? 'default' : 'pointer',
+        onAdd: key === 'blocker' ? this.onAddBlocker : () => this.onAddPoint(key),
+      };
+    });
+
+    const pointChips = [
+      ...points.map((p) => ({
+        id: p.id,
+        label: ROLE_DEFS[p.role].label,
+        color: ROLE_DEFS[p.role].color,
+        onRemove: () => this.onDeletePoint(p.id),
+      })),
+      ...blockers.map((b) => ({
+        id: b.id,
+        label: BLOCKER_DEF.label,
+        color: BLOCKER_DEF.color,
+        onRemove: () => this.onRemoveBlocker(b.id),
+      })),
+    ];
+
+    const linkRows = (this._links || []).map((link) => {
+      const a = points.find((p) => p.id === link.aId);
+      const b = points.find((p) => p.id === link.bId);
+      const aLabel = a ? ROLE_DEFS[a.role].label : '?';
+      const bLabel = b ? ROLE_DEFS[b.role].label : '?';
+      const h = this.makeLinkHandlers(link.id);
+      const expanded = this.state.expandedLinkId === link.id;
+      return {
+        id: link.id,
+        label: aLabel + ' \u2192 ' + bLabel,
+        height: link.arcHeight,
+        color: b ? ROLE_DEFS[b.role].color : '#ffffff',
+        onStart: h.onStart,
+        onInput: h.onInput,
+        onCommit: h.onCommit,
+        onToggleStraight: h.onToggleStraight,
+        onRemove: () => this.onDeleteLink(link.id),
+        onToggleExpand: () => this.onToggleLinkExpanded(link.id),
+        expanded,
+        gridColumn: expanded ? '1 / -1' : 'auto',
+        chevron: expanded ? '\u25be' : '\u25b8',
+        sliderDisabled: link.straight,
+        sliderOpacity: link.straight ? 0.35 : 1,
+        straightBg: link.straight ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.05)',
+        straightBorder: link.straight ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.15)',
+        straightTextColor: link.straight ? '#ffffff' : 'rgba(255,255,255,0.5)',
+      };
+    });
+
+    let hintText;
+    if (linking.active) {
+      hintText = linking.firstId ? 'Tap a second point to complete the link' : 'Tap a point to link from';
+    } else if (isEdit) {
+      hintText = 'Drag a point or blocker to move it \u00b7 Camera locked while editing';
+    } else {
+      hintText = 'Drag to orbit \u00b7 Pinch or scroll to zoom \u00b7 Two-finger drag to pan';
+    }
+
+    const hintTop = isMobile ? 'calc(max(20px, env(safe-area-inset-top)) + 56px)' : '76px';
+
+    return {
+      ui,
+      panelStyle,
+      hintTop,
+      isLibrary: appMode === 'library',
+      isEditor: appMode === 'editor',
+      hasNoPlays: library.length === 0,
+      plays,
+      onCreatePlay: this.onCreatePlay,
+      onExportLibrary: this.onExportLibrary,
+      onTriggerImport: this.onTriggerImport,
+      onImportFileChosen: this.onImportFileChosen,
+      fileInputRef: this.fileInputRef,
+      hasImportMessage: !!this.state.importMessage,
+      importMessage: this.state.importMessage || '',
+      onBackToLibrary: this.onBackToLibrary,
+      currentPlayName: currentEntry ? currentEntry.name : '',
+      mountRef: this.mountRef,
+      isEditMode: isEdit,
+      modeLabel: isEdit ? 'Editing' : 'Viewing',
+      modeBg: isEdit ? 'rgba(255,183,71,0.18)' : 'rgba(255,255,255,0.06)',
+      modeBorder: isEdit ? 'rgba(255,183,71,0.55)' : 'rgba(255,255,255,0.16)',
+      modeTextColor: isEdit ? '#ffb347' : 'rgba(255,255,255,0.8)',
+      onToggleMode: this.onToggleMode,
+      onRecenter: this.onRecenter,
+      onUndo: this.onUndo,
+      onRedo: this.onRedo,
+      undoBg: this.state.canUndo ? 'rgba(255,255,255,0.1)' : 'rgba(255,255,255,0.03)',
+      redoBg: this.state.canRedo ? 'rgba(255,255,255,0.1)' : 'rgba(255,255,255,0.03)',
+      undoColor: this.state.canUndo ? '#fff' : 'rgba(255,255,255,0.25)',
+      redoColor: this.state.canRedo ? '#fff' : 'rgba(255,255,255,0.25)',
+      addMenuOpen: this.state.addMenuOpen,
+      addMenuLabel: this.state.addMenuOpen ? '\u2715 Close' : '+ Add',
+      addMenuBg: this.state.addMenuOpen ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.06)',
+      onToggleAddMenu: this.onToggleAddMenu,
+      addRoleOptions,
+      linksMenuOpen: this.state.linksMenuOpen,
+      linksMenuLabel: (this.state.linksMenuOpen ? '\u2715 Close' : 'Links') + ' (' + (this._links || []).length + ')',
+      linksMenuBg: this.state.linksMenuOpen ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.06)',
+      onToggleLinksMenu: this.onToggleLinksMenu,
+      linkBtnLabel: linking.active ? 'Cancel Link' : '+ Add Link',
+      linkBtnBg: linking.active ? 'rgba(63,200,255,0.2)' : 'rgba(255,255,255,0.06)',
+      linkBtnOpacity: points.length < 2 && !linking.active ? 0.35 : 1,
+      linkBtnCursor: points.length < 2 && !linking.active ? 'default' : 'pointer',
+      onToggleLinkMode: this.onToggleLinkMode,
+      pointChips,
+      linkRows,
+      hintText,
+    };
+  }
+}
+</script>
+</body>
+</html>
