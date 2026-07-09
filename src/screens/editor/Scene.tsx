@@ -61,7 +61,10 @@ const Scene = forwardRef<SceneHandle, SceneProps>(function Scene(props, ref) {
       style={{ position: 'absolute', inset: 0 }}
     >
       <color attach="background" args={['#000000']} />
-      <fog attach="fog" args={['#000000', 14, 34]} />
+      {/* Re-tuned for the Broadcast default (court corners sit ~13-29 units
+          out): near=20 keeps almost the whole court fog-free, far=42 leaves
+          only the single deepest corner mildly dimmed instead of crushed. */}
+      <fog attach="fog" args={['#000000', 20, 42]} />
       <OrbitControls
         ref={controlsRef}
         target={preset.target}

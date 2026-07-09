@@ -92,7 +92,9 @@ export const CAMERA_PRESETS: Record<CameraPresetName, CameraPreset> = {
 
 // Fixed product defaults — the reference exposed these as design-tool props,
 // but no settings UI is specified anywhere in the app.
-export const DEFAULT_CAMERA_VIEW: CameraPresetName = 'Net Cam';
+// Broadcast (not Net Cam) is the default: Net Cam starts too close to the
+// net to frame the full court on a phone's narrow portrait aspect ratio.
+export const DEFAULT_CAMERA_VIEW: CameraPresetName = 'Broadcast';
 export const DEFAULT_NET_DENSITY: NetDensityName = 'Standard';
 
 export const NET_DENSITY_MAP: Record<NetDensityName, { cols: number; rows: number }> = {
