@@ -61,10 +61,12 @@ const Scene = forwardRef<SceneHandle, SceneProps>(function Scene(props, ref) {
       style={{ position: 'absolute', inset: 0 }}
     >
       <color attach="background" args={['#000000']} />
-      {/* Re-tuned for the Broadcast default (court corners sit ~13-29 units
-          out): near=20 keeps almost the whole court fog-free, far=42 leaves
-          only the single deepest corner mildly dimmed instead of crushed. */}
-      <fog attach="fog" args={['#000000', 20, 42]} />
+      {/* Court corners under the Broadcast default sit ~13-29 units from the
+          camera; near=32 keeps the entire court fog-free at the default
+          framing, and fog only starts softening things once the user
+          manually zooms out well past it (still useful as depth cueing at
+          the far end of OrbitControls' zoom range, not on the court itself). */}
+      <fog attach="fog" args={['#000000', 32, 75]} />
       <OrbitControls
         ref={controlsRef}
         target={preset.target}
