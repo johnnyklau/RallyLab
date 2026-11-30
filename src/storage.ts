@@ -59,7 +59,15 @@ function normalizeEntry(key: string, v: unknown): PlayEntry | null {
 function normalizeLibrary(raw: unknown): { library: Library; skipped: number } | null {
   let pairs: Array<[string, unknown]>;
   if (Array.isArray(raw)) {
-    pairs = raw.map((e, i) => [isObj(e) && typeof e.id === 'string' && e.id ? e.id : 'play_import_' + Date.now() + '_' + i, e]);
+    const used = new Set<string>();
+    pairs = raw.map((e, i) => {
+      const base = isObj(e) && typeof e.id === 'string' && e.id ? e.id : 'play_import_' + Date.now() + '_' + i;
+      // A list can repeat an id; give each repeat its own key instead of overwriting.
+      let key = base;
+      for (let n = 2; used.has(key); n++) key = base + '_' + n;
+      used.add(key);
+      return [key, e];
+    });
   } else if (isObj(raw)) {
     pairs = Object.entries(raw);
   } else {
@@ -142,8 +150,9 @@ export function loadLibrary(): Library {
   const normalized = parsed === undefined ? null : normalizeLibrary(parsed);
   if (!normalized || normalized.skipped > 0) {
     // Keep a copy of the raw data before anything is dropped or overwritten.
+    // Never replace an existing backup: it may hold plays a later load lost.
     try {
-      localStorage.setItem(CORRUPT_BACKUP_KEY, raw);
+      if (localStorage.getItem(CORRUPT_BACKUP_KEY) == null) localStorage.setItem(CORRUPT_BACKUP_KEY, raw);
     } catch {
       // ignore
     }

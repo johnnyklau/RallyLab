@@ -66,6 +66,17 @@ describe('loadLibrary', () => {
     expect(store.get(BACKUP_KEY)).toBe('{"truncated');
   });
 
+  it('keeps the first backup when a later load also fails', async () => {
+    store.set(KEY, JSON.stringify({ good: play('good'), bad: { data: {} } }));
+    const first = store.get(KEY)!;
+    (await loadStorage()).loadLibrary();
+
+    store.set(KEY, '{"truncated');
+    (await loadStorage()).loadLibrary();
+
+    expect(store.get(BACKUP_KEY)).toBe(first);
+  });
+
   it('drops invalid plays but backs up the raw data first', async () => {
     const raw = JSON.stringify({ good: play('good'), bad: { data: {} } });
     store.set(KEY, raw);
@@ -111,6 +122,18 @@ describe('mergeImportedLibrary', () => {
     const { mergeImportedLibrary } = await loadStorage();
     const result = mergeImportedLibrary({}, JSON.stringify([play('p1'), play('p2')]));
     expect(result.ok && Object.keys(result.library)).toEqual(['p1', 'p2']);
+  });
+
+  it('keeps every play when an imported list repeats an id', async () => {
+    const { mergeImportedLibrary } = await loadStorage();
+    const raw = JSON.stringify([play('p1', { name: 'A' }), play('p1', { name: 'B' })]);
+
+    const result = mergeImportedLibrary({}, raw);
+
+    expect(result).toMatchObject({ ok: true, added: 2, skipped: 0 });
+    if (!result.ok) return;
+    expect(Object.values(result.library).map((p) => p.name).sort()).toEqual(['A', 'B']);
+    for (const [key, entry] of Object.entries(result.library)) expect(entry.id).toBe(key);
   });
 
   it('skips invalid plays and reports how many', async () => {
