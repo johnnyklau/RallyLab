@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { LINE_COLOR } from '../../constants';
 
 interface Props {
@@ -25,9 +25,10 @@ export default function GlowLine({ points, radius = 0.045, coreOpacity = 0.95, g
     );
     g.add(core);
 
-    if (vecs.length >= 2) {
-      const curve = new THREE.CatmullRomCurve3(vecs, false, 'catmullrom', 0);
-      const tubeGeo = new THREE.TubeGeometry(curve, Math.max(vecs.length * 4, 8), radius, 6, false);
+    // One straight tube per segment: a single tube along a smoothed curve
+    // through all the points cuts across sharp corners.
+    for (let i = 0; i < vecs.length - 1; i++) {
+      const tubeGeo = new THREE.TubeGeometry(new THREE.LineCurve3(vecs[i], vecs[i + 1]), 1, radius, 6, false);
       const tubeMat = new THREE.MeshBasicMaterial({
         color: LINE_COLOR,
         transparent: true,
@@ -41,5 +42,16 @@ export default function GlowLine({ points, radius = 0.045, coreOpacity = 0.95, g
     return g;
   }, [points, radius, coreOpacity, glowOpacity]);
 
+  useEffect(() => () => disposeGroup(group), [group]);
+
   return <primitive object={group} />;
+}
+
+function disposeGroup(group: THREE.Group) {
+  group.traverse((obj) => {
+    if (obj instanceof THREE.Mesh || obj instanceof THREE.Line) {
+      obj.geometry.dispose();
+      (Array.isArray(obj.material) ? obj.material : [obj.material]).forEach((m) => m.dispose());
+    }
+  });
 }

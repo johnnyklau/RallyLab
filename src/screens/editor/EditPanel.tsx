@@ -278,10 +278,14 @@ export default function EditPanel({
                       step={0.05}
                       value={row.height}
                       disabled={row.straight}
-                      onMouseDown={row.onSliderStart}
-                      onTouchStart={row.onSliderStart}
+                      onPointerDown={row.onSliderStart}
+                      onKeyDown={row.onSliderStart}
                       onChange={(e) => row.onSliderInput(parseFloat(e.target.value))}
                       onPointerUp={row.onSliderCommit}
+                      onPointerCancel={row.onSliderCommit}
+                      onLostPointerCapture={row.onSliderCommit}
+                      onKeyUp={row.onSliderCommit}
+                      onBlur={row.onSliderCommit}
                       style={{ width: '100%', accentColor: row.color, opacity: row.straight ? 0.35 : 1 }}
                     />
                   </div>

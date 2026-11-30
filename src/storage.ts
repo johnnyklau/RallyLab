@@ -1,6 +1,86 @@
-import type { Library, PlayEntry } from './types';
+import type { Blocker, Library, Link, PlayEntry, PlayPoint } from './types';
 
 const STORAGE_KEY = 'vbPlayLibraryV1';
+const CORRUPT_BACKUP_KEY = 'vbPlayLibraryV1_corruptBackup';
+
+const ROLES = new Set(['server', 'passer', 'setter', 'hitter', 'hittingPoint']);
+
+function isObj(v: unknown): v is Record<string, unknown> {
+  return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+
+function isNum(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v);
+}
+
+function isPoint(v: unknown): boolean {
+  return isObj(v) && typeof v.id === 'string' && typeof v.role === 'string' && ROLES.has(v.role)
+    && isNum(v.x) && isNum(v.y) && isNum(v.z);
+}
+
+function isBlocker(v: unknown): boolean {
+  return isObj(v) && typeof v.id === 'string' && isNum(v.y) && isNum(v.z);
+}
+
+function isLink(v: unknown): boolean {
+  return isObj(v) && typeof v.id === 'string' && typeof v.aId === 'string' && typeof v.bId === 'string'
+    && isNum(v.arcHeight) && typeof v.straight === 'boolean';
+}
+
+/**
+ * Returns a well-formed PlayEntry stored under `key`, or null if the value
+ * isn't a play. The entry's id is forced to match its key so the library
+ * can always find it again.
+ */
+function normalizeEntry(key: string, v: unknown): PlayEntry | null {
+  if (!isObj(v) || !isObj(v.data)) return null;
+  const { points, blockers, links } = v.data;
+  if (!Array.isArray(points) || !points.every(isPoint)) return null;
+  if (!Array.isArray(blockers) || !blockers.every(isBlocker)) return null;
+  if (!Array.isArray(links) || !links.every(isLink)) return null;
+  const pointIds = new Set((points as PlayPoint[]).map((p) => p.id));
+  return {
+    id: key,
+    name: typeof v.name === 'string' && v.name ? v.name : 'Untitled Play',
+    updatedAt: isNum(v.updatedAt) ? v.updatedAt : Date.now(),
+    data: {
+      points: points as PlayPoint[],
+      blockers: blockers as Blocker[],
+      // Drop links whose endpoints no longer exist.
+      links: (links as Link[]).filter((l) => pointIds.has(l.aId) && pointIds.has(l.bId)),
+    },
+  };
+}
+
+/**
+ * Accepts either the exported shape (object keyed by play id) or an array
+ * of entries (keyed by each entry's own id). Invalid entries are skipped.
+ */
+function normalizeLibrary(raw: unknown): { library: Library; skipped: number } | null {
+  let pairs: Array<[string, unknown]>;
+  if (Array.isArray(raw)) {
+    pairs = raw.map((e, i) => [isObj(e) && typeof e.id === 'string' && e.id ? e.id : 'play_import_' + Date.now() + '_' + i, e]);
+  } else if (isObj(raw)) {
+    pairs = Object.entries(raw);
+  } else {
+    return null;
+  }
+  const library: Library = {};
+  let skipped = 0;
+  for (const [key, value] of pairs) {
+    const entry = normalizeEntry(key, value);
+    if (entry) library[key] = entry;
+    else skipped++;
+  }
+  return { library, skipped };
+}
+
+/** Set when the stored library couldn't be read; blocks writes so it isn't overwritten. */
+let storageLocked = false;
+
+export function isStorageLocked(): boolean {
+  return storageLocked;
+}
 
 export function genPlayId(): string {
   return 'play_' + Date.now();
@@ -53,14 +133,32 @@ export function loadLibrary(): Library {
     persistLibrary(library);
     return library;
   }
+  let parsed: unknown;
   try {
-    return JSON.parse(raw) as Library;
+    parsed = JSON.parse(raw);
   } catch {
+    parsed = undefined;
+  }
+  const normalized = parsed === undefined ? null : normalizeLibrary(parsed);
+  if (!normalized || normalized.skipped > 0) {
+    // Keep a copy of the raw data before anything is dropped or overwritten.
+    try {
+      localStorage.setItem(CORRUPT_BACKUP_KEY, raw);
+    } catch {
+      // ignore
+    }
+  }
+  if (!normalized) {
+    // Unreadable: stop writing so the user's plays aren't replaced by
+    // whatever they do next.
+    storageLocked = true;
     return {};
   }
+  return normalized.library;
 }
 
 export function persistLibrary(library: Library): void {
+  if (storageLocked) return;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(library));
   } catch {
@@ -83,7 +181,7 @@ export function exportLibrary(library: Library): void {
 }
 
 export type ImportResult =
-  | { ok: true; added: number; updated: number; library: Library }
+  | { ok: true; added: number; updated: number; skipped: number; library: Library }
   | { ok: false; message: string };
 
 export function mergeImportedLibrary(current: Library, raw: string): ImportResult {
@@ -93,17 +191,17 @@ export function mergeImportedLibrary(current: Library, raw: string): ImportResul
   } catch {
     return { ok: false, message: 'Import failed: not valid JSON.' };
   }
-  if (!incoming || typeof incoming !== 'object') {
+  const normalized = normalizeLibrary(incoming);
+  if (!normalized || Object.keys(normalized.library).length === 0) {
     return { ok: false, message: 'Import failed: unrecognized file.' };
   }
   const next: Library = { ...current };
   let added = 0;
   let updated = 0;
-  Object.entries(incoming as Record<string, PlayEntry>).forEach(([id, entry]) => {
-    if (!entry || !entry.data) return;
+  Object.entries(normalized.library).forEach(([id, entry]) => {
     if (next[id]) updated++;
     else added++;
     next[id] = entry;
   });
-  return { ok: true, added, updated, library: next };
+  return { ok: true, added, updated, skipped: normalized.skipped, library: next };
 }

@@ -9,7 +9,7 @@ interface Props {
 
 export default function ModeRow({ ui, isEditMode, onToggleMode, onRecenter }: Props) {
   return (
-    <div style={{ position: 'absolute', top: ui.safeTop, right: ui.safeRight, display: 'flex', gap: 10, zIndex: 2 }}>
+    <div style={{ position: 'absolute', top: ui.safeTop, right: ui.safeRight, display: 'flex', gap: 10, zIndex: 3 }}>
       <div
         onClick={onToggleMode}
         style={{
