@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useState } from 'react';
 import { LINE_COLOR } from '../../constants';
 
 interface Props {
@@ -14,7 +14,11 @@ interface Props {
  * produces the soft halo used for every court/net line in the reference.
  */
 export default function GlowLine({ points, radius = 0.045, coreOpacity = 0.95, glowOpacity = 0.22 }: Props) {
-  const group = useMemo(() => {
+  const [group, setGroup] = useState<THREE.Group | null>(null);
+
+  // Build and dispose in the same effect: a useMemo'd object disposed in an
+  // effect cleanup would be freed while still mounted under StrictMode.
+  useEffect(() => {
     const vecs = points.map((p) => new THREE.Vector3(p[0], p[1], p[2]));
     const g = new THREE.Group();
 
@@ -39,12 +43,11 @@ export default function GlowLine({ points, radius = 0.045, coreOpacity = 0.95, g
       g.add(new THREE.Mesh(tubeGeo, tubeMat));
     }
 
-    return g;
+    setGroup(g);
+    return () => disposeGroup(g);
   }, [points, radius, coreOpacity, glowOpacity]);
 
-  useEffect(() => () => disposeGroup(group), [group]);
-
-  return <primitive object={group} />;
+  return group && <primitive object={group} />;
 }
 
 function disposeGroup(group: THREE.Group) {

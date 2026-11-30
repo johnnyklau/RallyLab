@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import type { Link, PlayPoint } from '../../types';
 
 class ParabolaCurve extends THREE.Curve<THREE.Vector3> {
@@ -27,17 +27,20 @@ interface Props {
 }
 
 export default function LinkTube({ link, a, b, color }: Props) {
-  const geometry = useMemo(() => {
-    const p1 = new THREE.Vector3(a.x, a.y, a.z);
-    const p2 = new THREE.Vector3(b.x, b.y, b.z);
-    const curve = new ParabolaCurve(p1, p2, link.straight ? 0 : link.arcHeight);
-    return new THREE.TubeGeometry(curve, 60, 0.025, 8, false);
-  }, [a.x, a.y, a.z, b.x, b.y, b.z, link.arcHeight, link.straight]);
+  const curve = useMemo(
+    () =>
+      new ParabolaCurve(
+        new THREE.Vector3(a.x, a.y, a.z),
+        new THREE.Vector3(b.x, b.y, b.z),
+        link.straight ? 0 : link.arcHeight,
+      ),
+    [a.x, a.y, a.z, b.x, b.y, b.z, link.arcHeight, link.straight],
+  );
 
-  useEffect(() => () => geometry.dispose(), [geometry]);
-
+  // Declarative geometry: r3f rebuilds it when args change and disposes it on unmount.
   return (
-    <mesh geometry={geometry}>
+    <mesh>
+      <tubeGeometry args={[curve, 60, 0.025, 8, false]} />
       <meshBasicMaterial
         color={color}
         transparent

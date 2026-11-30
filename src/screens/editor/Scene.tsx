@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { forwardRef, useEffect, useImperativeHandle, useRef, type ElementRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, type ComponentRef } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import Court from './Court';
@@ -39,7 +39,7 @@ interface SceneProps {
 
 const preset = CAMERA_PRESETS[DEFAULT_CAMERA_VIEW];
 
-type OrbitControlsInstance = ElementRef<typeof OrbitControls>;
+type OrbitControlsInstance = ComponentRef<typeof OrbitControls>;
 
 const Scene = forwardRef<SceneHandle, SceneProps>(function Scene(props, ref) {
   const controlsRef = useRef<OrbitControlsInstance | null>(null);
