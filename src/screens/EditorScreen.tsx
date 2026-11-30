@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import type { Blocker, LinkingState, Link, Mode, PlayData, PlayEntry, PlayPoint, Role } from '../types';
-import { ADD_ORDER, BLOCKER_DEF, ROLE_DEFS, defaultSpawn } from '../constants';
+import { ADD_ORDER, BLOCKER_DEF, BLOCKER_Y_FIXED, ROLE_DEFS, defaultSpawn } from '../constants';
 import { genBlockerId, genLinkId, genPointId } from '../storage';
 import { useHistory } from '../hooks/useHistory';
 import { useResponsive } from '../hooks/useResponsive';
@@ -31,29 +31,46 @@ export default function EditorScreen({ entry, onSave, onBackToLibrary }: Props) 
 
   const dragStartRef = useRef<PlayData | null>(null);
   const sliderStartRef = useRef<PlayData | null>(null);
+  // Latest play data, updated synchronously with every change. Gesture-end
+  // handlers read this instead of render-time state, which can lag behind
+  // native pointer events by a frame.
+  const dataRef = useRef<PlayData>(entry.data);
+
+  function setData(next: PlayData) {
+    dataRef.current = next;
+    setPoints(next.points);
+    setBlockers(next.blockers);
+    setLinks(next.links);
+  }
 
   function getCurrentSnapshot(): PlayData {
-    return { points, blockers, links };
+    return dataRef.current;
   }
 
   function applySnapshot(snapshot: PlayData) {
-    setPoints(snapshot.points);
-    setBlockers(snapshot.blockers);
-    setLinks(snapshot.links);
+    setData(snapshot);
+    // A pending link start may have been undone/redone away.
+    setLinking((l) =>
+      l.firstId && !snapshot.points.some((p) => p.id === l.firstId) ? { active: l.active, firstId: null } : l,
+    );
     onSave(entry.id, snapshot);
   }
 
   const history = useHistory<PlayData>(getCurrentSnapshot, applySnapshot);
 
+  /** Pushes an undo step and saves, unless nothing actually changed. */
   function commitEdit(startSnapshot: PlayData, newData: PlayData) {
-    setPoints(newData.points);
-    setBlockers(newData.blockers);
-    setLinks(newData.links);
+    setData(newData);
+    if (sameData(startSnapshot, newData)) return;
     history.commit(startSnapshot);
     onSave(entry.id, newData);
   }
 
   function onToggleMode() {
+    if (mode === 'edit') {
+      setLinking({ active: false, firstId: null });
+      setAddMenuOpen(false);
+    }
     setMode((m) => (m === 'view' ? 'edit' : 'view'));
   }
 
@@ -91,12 +108,15 @@ export default function EditorScreen({ entry, onSave, onBackToLibrary }: Props) 
       setLinking({ active: true, firstId: null });
       return;
     }
-    const startSnapshot = { points, blockers, links };
-    const exists = links.some((l) => (l.aId === first && l.bId === id) || (l.aId === id && l.bId === first));
-    const newLinks = exists
-      ? links
-      : [...links, { id: genLinkId(), aId: first, bId: id, arcHeight: 1.0, straight: false }];
-    commitEdit(startSnapshot, { points, blockers, links: newLinks });
+    const start = dataRef.current;
+    const bothExist = [first, id].every((pid) => start.points.some((p) => p.id === pid));
+    const exists = start.links.some(
+      (l) => (l.aId === first && l.bId === id) || (l.aId === id && l.bId === first),
+    );
+    if (bothExist && !exists) {
+      const newLinks = [...start.links, { id: genLinkId(), aId: first, bId: id, arcHeight: 1.0, straight: false }];
+      commitEdit(start, { ...start, links: newLinks });
+    }
     setLinking({ active: false, firstId: null });
   }
 
@@ -104,7 +124,7 @@ export default function EditorScreen({ entry, onSave, onBackToLibrary }: Props) 
     const count = points.filter((p) => p.role === role).length;
     if (count >= ROLE_DEFS[role].cap) return;
     const startSnapshot = { points, blockers, links };
-    const spawn = defaultSpawn(role, count);
+    const spawn = freeSpawn(role, points);
     const newPoints = [...points, { id: genPointId(), role, x: spawn.x, y: spawn.y, z: spawn.z }];
     commitEdit(startSnapshot, { points: newPoints, blockers, links });
     setAddMenuOpen(false);
@@ -115,13 +135,13 @@ export default function EditorScreen({ entry, onSave, onBackToLibrary }: Props) 
     const newPoints = points.filter((p) => p.id !== id);
     const newLinks = links.filter((l) => l.aId !== id && l.bId !== id);
     commitEdit(startSnapshot, { points: newPoints, blockers, links: newLinks });
+    if (linking.firstId === id) setLinking({ active: linking.active, firstId: null });
   }
 
   function onAddBlocker() {
     if (blockers.length >= BLOCKER_DEF.cap) return;
     const startSnapshot = { points, blockers, links };
-    const idx = blockers.length;
-    const newBlockers = [...blockers, { id: genBlockerId(), y: 2.3, z: (idx - 1) * 1.3 }];
+    const newBlockers = [...blockers, { id: genBlockerId(), y: BLOCKER_Y_FIXED, z: freeBlockerZ(blockers) }];
     commitEdit(startSnapshot, { points, blockers: newBlockers, links });
     setAddMenuOpen(false);
   }
@@ -145,39 +165,43 @@ export default function EditorScreen({ entry, onSave, onBackToLibrary }: Props) 
   }
 
   function onSliderStart() {
-    sliderStartRef.current = { points, blockers, links };
+    // Keep the first snapshot of a gesture; key repeats call this again.
+    if (!sliderStartRef.current) sliderStartRef.current = dataRef.current;
   }
 
   function onSliderInput(linkId: string, value: number) {
-    setLinks((prev) => prev.map((l) => (l.id === linkId ? { ...l, arcHeight: value } : l)));
+    // Covers input with no start event (e.g. assistive tech).
+    onSliderStart();
+    const cur = dataRef.current;
+    setData({ ...cur, links: cur.links.map((l) => (l.id === linkId ? { ...l, arcHeight: value } : l)) });
   }
 
   function onSliderCommit() {
     const start = sliderStartRef.current;
     sliderStartRef.current = null;
     if (!start) return;
-    history.commit(start);
-    onSave(entry.id, { points, blockers, links });
+    commitEdit(start, dataRef.current);
   }
 
   function onDragStart() {
-    dragStartRef.current = { points, blockers, links };
+    dragStartRef.current = dataRef.current;
   }
 
   function onMovePoint(id: string, x: number, z: number) {
-    setPoints((prev) => prev.map((p) => (p.id === id ? { ...p, x, z } : p)));
+    const cur = dataRef.current;
+    setData({ ...cur, points: cur.points.map((p) => (p.id === id ? { ...p, x, z } : p)) });
   }
 
   function onMoveBlocker(id: string, z: number) {
-    setBlockers((prev) => prev.map((b) => (b.id === id ? { ...b, z } : b)));
+    const cur = dataRef.current;
+    setData({ ...cur, blockers: cur.blockers.map((b) => (b.id === id ? { ...b, z } : b)) });
   }
 
   function onDragEnd() {
     const start = dragStartRef.current;
     dragStartRef.current = null;
     if (!start) return;
-    history.commit(start);
-    onSave(entry.id, { points, blockers, links });
+    commitEdit(start, dataRef.current);
   }
 
   const isEdit = mode === 'edit';
@@ -303,4 +327,30 @@ export default function EditorScreen({ entry, onSave, onBackToLibrary }: Props) 
       <HintText ui={ui} text={hintText} />
     </div>
   );
+}
+
+function sameData(a: PlayData, b: PlayData): boolean {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
+}
+
+const SPAWN_EPS = 0.05;
+
+/** First default spawn slot for `role` not already taken by a point of that role. */
+function freeSpawn(role: Role, points: PlayPoint[]): { x: number; y: number; z: number } {
+  const same = points.filter((p) => p.role === role);
+  for (let i = 0; i < ROLE_DEFS[role].cap; i++) {
+    const s = defaultSpawn(role, i);
+    const taken = same.some((p) => Math.abs(p.x - s.x) < SPAWN_EPS && Math.abs(p.z - s.z) < SPAWN_EPS);
+    if (!taken) return s;
+  }
+  return defaultSpawn(role, same.length);
+}
+
+/** First blocker slot (z = -1.3, 0, 1.3) not already taken. */
+function freeBlockerZ(blockers: Blocker[]): number {
+  for (let i = 0; i < BLOCKER_DEF.cap; i++) {
+    const z = (i - 1) * 1.3;
+    if (!blockers.some((b) => Math.abs(b.z - z) < SPAWN_EPS)) return z;
+  }
+  return (blockers.length - 1) * 1.3;
 }

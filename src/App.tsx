@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Library, PlayData } from './types';
-import { exportLibrary, genPlayId, loadLibrary, mergeImportedLibrary, persistLibrary } from './storage';
+import { exportLibrary, genPlayId, isStorageLocked, loadLibrary, mergeImportedLibrary, persistLibrary } from './storage';
+
+const STORAGE_LOCKED_MESSAGE =
+  "Your saved plays couldn't be read, so changes won't be saved to protect them. Export anything you need before reloading.";
 import LibraryScreen from './screens/LibraryScreen';
 import EditorScreen from './screens/EditorScreen';
 
@@ -8,9 +11,11 @@ export default function App() {
   const [library, setLibrary] = useState<Library>({});
   const [currentPlayId, setCurrentPlayId] = useState<string | null>(null);
   const [importMessage, setImportMessage] = useState<string | null>(null);
+  const [storageLocked, setStorageLocked] = useState(false);
 
   useEffect(() => {
     setLibrary(loadLibrary());
+    setStorageLocked(isStorageLocked());
   }, []);
 
   const createPlay = useCallback(() => {
@@ -58,7 +63,8 @@ export default function App() {
       }
       persistLibrary(result.library);
       setLibrary(result.library);
-      setImportMessage('Imported ' + result.added + ' new, updated ' + result.updated + '.');
+      const skipped = result.skipped ? ' Skipped ' + result.skipped + ' invalid.' : '';
+      setImportMessage('Imported ' + result.added + ' new, updated ' + result.updated + '.' + skipped);
     };
     reader.readAsText(file);
   }, [library]);
@@ -94,7 +100,7 @@ export default function App() {
   return (
     <LibraryScreen
       library={library}
-      importMessage={importMessage}
+      importMessage={storageLocked ? STORAGE_LOCKED_MESSAGE : importMessage}
       onCreatePlay={createPlay}
       onDeletePlay={deletePlay}
       onRenamePlay={renamePlay}

@@ -44,7 +44,7 @@ function buildNet(density: NetDensityName): THREE.Group {
   for (let dir = 0; dir < 2; dir++) {
     for (let r = 0; r < rows; r++) {
       const y = NET_BOTTOM + r * cellH;
-      for (let c = -1; c <= cols; c++) {
+      for (let c = 0; c < cols; c++) {
         const z1 = -NET_HALF_W + c * cellW;
         const z2 = z1 + cellW;
         if (dir === 0) linePositions.push(0, y, z1, 0, y + cellH, z2);

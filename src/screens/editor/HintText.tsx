@@ -18,7 +18,7 @@ export default function HintText({ ui, text }: Props) {
         pointerEvents: 'none',
         maxWidth: 260,
         textAlign: 'right',
-        zIndex: 2,
+        zIndex: 3, // above the desktop edit sidebar
       }}
     >
       {text}
