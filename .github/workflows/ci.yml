@@ -22,8 +22,10 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Type-check
+      - name: Lint
         run: npm run lint
+      - name: Type-check
+        run: npm run typecheck
       - name: Unit tests
         run: npm test
       - name: Build

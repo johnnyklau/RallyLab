@@ -3,7 +3,7 @@ import { HD, HW } from '../../constants';
 
 type Pts = Array<[number, number, number]>;
 
-// Module-level so GlowLine's memo sees stable references across renders.
+// Module-level so GlowLine gets the same arrays every render and doesn't rebuild its geometry.
 const BOUNDARY: Pts = [
   [-HW, 0.01, -HD],
   [HW, 0.01, -HD],
