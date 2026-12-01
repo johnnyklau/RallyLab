@@ -1,20 +1,17 @@
-# Design Spec: 3D Volleyball Play Viewer
+# RallyLab design notes
 
-> This is the original design handoff that RallyLab was built from. The implementation in `src/` now differs from it in a few places:
->
-> - **Default camera** is **Broadcast**, not Net Cam. Net Cam starts too close to the net to show the full court in a phone's portrait layout (`DEFAULT_CAMERA_VIEW` in `src/constants.ts`).
-> - **Scene fog** is `Fog(0x000000, 32, 75)`, not `14, 34`, so the default court view is fog-free (`src/screens/editor/Scene.tsx`).
-> - **Navigation** switches screens with React state. There are no `/play/:id` routes yet.
-> - **Net density and camera preset** are fixed constants with no settings UI.
+RallyLab started as a single-file HTML/JS prototype, kept at [`prototype/volleyball-play-viewer.dc.html`](prototype/volleyball-play-viewer.dc.html). The prototype ran on a small component runtime (`support.js`) that isn't in this repo, so the file is kept for reference and doesn't run. The React + React Three Fiber app in `src/` is a rewrite of it.
+
+This document records the design the app follows: layout, colors, scene geometry, the interaction model and the data schema. The app differs from it in a few places:
+
+- **Default camera** is **Broadcast**, not Net Cam. Net Cam starts too close to the net to show the full court in a phone's portrait layout (`DEFAULT_CAMERA_VIEW` in `src/constants.ts`).
+- **Scene fog** is `Fog(0x000000, 32, 75)`, not `14, 34`, so the default court view is fog-free (`src/screens/editor/Scene.tsx`).
+- **Net mesh** stops at the side tapes. The prototype drew one extra cell past each side.
+- **Navigation** switches screens with React state. There are no `/play/:id` routes yet.
+- **Net density and camera preset** are fixed constants with no settings UI.
 
 ## Overview
-A coaching tool for building and reviewing volleyball plays in 3D. A coach places role-based points (server, passer, setter, hitter, hitting point) and up to 3 blockers on a volleyball court, links points together to define the ball's path, and tunes each path segment's arc height. A free-orbiting camera lets you view the play from any angle — including down at court level or from behind the net — on both desktop and mobile (phone-first, but desktop should be equally usable). Plays are saved to a personal library, with JSON export/import for backup and manual transfer between devices.
-
-## About the Design Files
-The file in this bundle (`Volleyball Play Viewer.dc.html`) is a **design reference built as a working HTML/JS prototype** — it demonstrates the exact intended look, data model, and interaction behavior, but it is not production code to import as-is. It uses a small proprietary component runtime (`support.js`, not included) to stream-render a single-file "component" — **do not try to run or reference support.js**. Treat the HTML/JS as fully-worked pseudocode: every interaction, camera behavior, geometry choice, and piece of state it implements should be recreated natively in **React** using **`@react-three/fiber`** (React Three Fiber) + **`@react-three/drei`**'s `OrbitControls` for the 3D layer, and ordinary React state/components for the UI chrome. This is the recommended stack — the scene graph, camera setup, and interaction logic below map almost directly onto r3f primitives.
-
-## Fidelity
-**High-fidelity.** Colors, spacing, camera framing, and all interaction behavior described below are final — recreate them precisely. The one open area is code structure/organization, which should follow whatever conventions the target repo already uses (or standard React/r3f conventions if this is a fresh project).
+A coaching tool for building and reviewing volleyball plays in 3D. A coach places role-based points (server, passer, setter, hitter, hitting point) and up to 3 blockers on a volleyball court, links points together to define the ball's path, and tunes each path segment's arc height. A free-orbiting camera shows the play from any angle, including court level and behind the net, on both phones and desktop. Plays are saved to a personal library, with JSON export and import for backup and for moving plays between devices.
 
 ## App Structure
 Two top-level screens, no routing required (a simple state switch is fine, though real routes — `/` and `/play/:id` — are preferable for shareable URLs and back-button support):
@@ -308,4 +305,4 @@ Save triggers: every commit (see Undo/Redo above) immediately persists the curre
 No external image/font/icon assets. All visuals are procedurally generated (Three.js geometries + canvas-drawn gradient textures for glow sprites). Typography: system sans-serif stack (`Helvetica, Arial, sans-serif` in the reference — fine to swap for the target app's existing font stack).
 
 ## Files
-- `Volleyball Play Viewer.dc.html` — the full working reference implementation (data model, all interaction logic, Three.js scene construction, responsive UI). This is the primary artifact to translate into React + r3f; read it top to bottom, it is the most precise spec available for exact behavior, constant values, and edge cases (e.g. exact bounds-clamping formulas, exact color hex values, exact camera preset numbers) not fully restated above.
+- [`prototype/volleyball-play-viewer.dc.html`](prototype/volleyball-play-viewer.dc.html) is the original prototype: data model, interaction logic, three.js scene construction and responsive UI in one file. It has the exact constants (bounds formulas, colors, camera presets) where this document leaves them out.

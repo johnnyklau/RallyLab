@@ -1,8 +1,15 @@
 # RallyLab
 
+[![CI](https://github.com/johnnyklau/RallyLab/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/johnnyklau/RallyLab/actions/workflows/ci.yml?query=branch%3Amain)
+[![CodeQL](https://github.com/johnnyklau/RallyLab/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/johnnyklau/RallyLab/actions/workflows/github-code-scanning/codeql)
+
 RallyLab is a 3D volleyball play viewer for coaches. You place players on a court and link them to show the ball's path, then orbit the camera to see the play from any angle. It works on phones and on desktop.
 
-Built with React, [React Three Fiber](https://docs.pmnd.rs/react-three-fiber) and [drei](https://github.com/pmndrs/drei), using Vite and TypeScript.
+**Live demo: [rallylab.vercel.app](https://rallylab.vercel.app)**
+
+![The example play in View mode: a passer, setter and hitter linked by glowing ball-path arcs over a wireframe court, with a blocker at the net](docs/screenshots/view-mode.jpg)
+
+Built with React 19, [three.js](https://threejs.org), [React Three Fiber](https://docs.pmnd.rs/react-three-fiber) and [drei](https://github.com/pmndrs/drei), using Vite and TypeScript. Tested with [Vitest](https://vitest.dev).
 
 ## Features
 
@@ -17,17 +24,35 @@ Built with React, [React Three Fiber](https://docs.pmnd.rs/react-three-fiber) an
 
 ## Getting started
 
-Requires Node 18+.
+Requires Node 24 or newer. `package.json` sets this in `engines`, and npm warns on older versions.
 
 ```sh
 npm install
 npm run dev       # start the dev server
+npm test          # run the unit tests once
+npm run lint      # lint with oxlint
+npm run typecheck # type-check with tsc
 npm run build     # type-check and build to dist/
 npm run preview   # serve the production build
-npm run lint      # type-check only
 ```
 
+## Tests and CI
+
+The unit tests sit next to the code they cover:
+
+- `src/storage.test.ts` covers loading and importing:
+  - the first-run example play
+  - damaged saved data, which is never overwritten and is backed up
+  - import checks: repeated ids, links to missing points, and skipped plays
+- `src/constants.test.ts` covers each role's movement limits and spawn positions, and the 820px mobile/desktop breakpoint.
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every pull request and every push to `main`. It does a clean `npm ci` on Node 24, then lint, the type-check, the unit tests and the build. GitHub's CodeQL code scanning also runs on the repo.
+
+Linting uses [oxlint](https://oxc.rs/docs/guide/usage/linter) with its TypeScript, React, React Hooks, import and Vitest rules (`.oxlintrc.json`). typescript-eslint doesn't support TypeScript 7 yet, and oxlint parses TypeScript itself.
+
 ## Using it
+
+![Edit mode: the sidebar lists the pieces on court and the links, with the Passer → Setter link expanded to show its arc-height slider](docs/screenshots/edit-mode.jpg)
 
 1. On the **Play Library** screen, click **+ New Play**, or open the example play.
 2. Switch to **Editing** and use **+ Add** to place points and blockers. Drag them to move them.
@@ -39,7 +64,8 @@ npm run lint      # type-check only
 ```
 src/
 ├── App.tsx              # switches between the Library and Editor screens; owns the play library
-├── storage.ts           # localStorage load/save, first-run example play, JSON import/export
+├── storage.ts           # localStorage load/save, import checks, damaged-data backup, JSON import/export
+├── *.test.ts            # Vitest unit tests
 ├── types.ts             # data model types (Library, PlayEntry, PlayData, ...)
 ├── constants.ts         # court geometry, role definitions, camera presets, responsive sizes
 ├── hooks/               # useHistory (undo/redo) and useResponsive
@@ -51,6 +77,14 @@ src/
 
 ## Docs
 
-- [`docs/design-spec.md`](docs/design-spec.md) is the full design and behavior spec: layout, colors, scene geometry, interaction model, data schema and the places where the code differs from it.
-- [`Volleyball Play Viewer.dc.html`](Volleyball%20Play%20Viewer.dc.html) is the original HTML/JS prototype. It's kept for reference only and doesn't run here, because it needs a runtime that isn't included.
+- [`docs/design-spec.md`](docs/design-spec.md) has the design notes: layout, colors, scene geometry, the interaction model, the data schema, and where the app differs from the original prototype.
+- [`docs/prototype/`](docs/prototype/) holds that prototype, a single HTML/JS file. It's kept for reference and doesn't run, because the component runtime it was written for isn't in this repo.
 - [`AGENTS.md`](AGENTS.md) sets up the issue tracker, triage labels and domain docs for coding agents.
+
+## How it was built
+
+RallyLab was built with help from [Claude Code](https://claude.com/claude-code). Commits it contributed to carry a `Co-Authored-By: Claude` trailer, and the agent setup it uses is in `AGENTS.md` and `docs/agents/`. Pull requests, from #1 on, record how each change was checked.
+
+## License
+
+[MIT](LICENSE)

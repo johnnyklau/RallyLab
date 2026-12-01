@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { forwardRef, useEffect, useImperativeHandle, useRef, type ComponentRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, type ComponentRef } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import Court from './Court';
@@ -58,7 +58,7 @@ const Scene = forwardRef<SceneHandle, SceneProps>(function Scene(props, ref) {
     <Canvas
       gl={{ antialias: true }}
       camera={{ fov: 50, near: 0.1, far: 200, position: preset.pos }}
-      style={{ position: 'absolute', inset: 0 }}
+      style={{ position: 'absolute', inset: 0, cursor: props.mode === 'edit' ? 'pointer' : 'grab' }}
     >
       <color attach="background" args={['#000000']} />
       {/* Court corners under the Broadcast default sit ~13-29 units from the
@@ -115,21 +115,21 @@ function SceneContents({
     onDragEnd,
     onLinkTap,
   });
-  latest.current = {
-    points,
-    blockers,
-    mode,
-    linking,
-    onMovePoint,
-    onMoveBlocker,
-    onDragStart,
-    onDragEnd,
-    onLinkTap,
-  };
-
-  useEffect(() => {
-    gl.domElement.style.cursor = mode === 'edit' ? 'pointer' : 'grab';
-  }, [mode, gl]);
+  // Native pointer listeners read the newest props through this ref. It's
+  // refreshed after every commit, before the browser can deliver an event.
+  useLayoutEffect(() => {
+    latest.current = {
+      points,
+      blockers,
+      mode,
+      linking,
+      onMovePoint,
+      onMoveBlocker,
+      onDragStart,
+      onDragEnd,
+      onLinkTap,
+    };
+  });
 
   useEffect(() => {
     const raycaster = new THREE.Raycaster();
